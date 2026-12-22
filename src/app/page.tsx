@@ -117,14 +117,25 @@ export default async function HomePage() {
           </div>
         )}
 
-        {/* PRIMARY INTERACTIVE RECEIPT STUDIO + 3 LIVE DISCOVERIES + 44-STOCK CATALOG */}
-        <ReceiptStudio
-          stocks={stocks}
-          kospi={kospi}
-          discovery={discovery}
-          weekLabel={weekLabel}
-          runId={run.id}
-        />
+        {stocks.length === 0 ? (
+          <div className="empty-box" role="status">
+            <h2 className="empty-title">표시할 주간 상장 브랜드 데이터가 비어 있습니다</h2>
+            <p className="empty-desc">
+              이번 주 GenRank 측정 데이터를 불러오는 중이거나 조건에 맞는 종목이 없습니다.
+            </p>
+            <Link href="/methodology" className="btn-primary" style={{ width: "auto", padding: "0 18px" }}>
+              주간 캐시 및 연결 상태 확인
+            </Link>
+          </div>
+        ) : (
+          <ReceiptStudio
+            stocks={stocks}
+            kospi={kospi}
+            discovery={discovery}
+            weekLabel={weekLabel}
+            runId={run.id}
+          />
+        )}
 
         {/* DEDICATED CATEGORY & QUESTION SEO DIRECTORIES WITH EXPLICIT GENRANK SOURCE LINKS */}
         <section className="section" id="directory">

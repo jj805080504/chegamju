@@ -105,6 +105,11 @@ export function ReceiptStudio({
   const [period, setPeriod] = useState<"1m" | "3m" | "6m">("3m");
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(defaultSlugs);
   const [restoredFromSaved, setRestoredFromSaved] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<{
+    savedWeek: string;
+    savedFinalValue: number;
+    savedAvgRet: number;
+  } | null>(null);
 
   // Full 44-stock catalog filter state
   const [marketFilter, setMarketFilter] = useState<"all" | "kr" | "global">("all");
@@ -124,7 +129,13 @@ export function ReceiptStudio({
 
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as { slugs?: string[]; budget?: number };
+        const parsed = JSON.parse(raw) as {
+          slugs?: string[];
+          budget?: number;
+          updatedWeek?: string;
+          lastFinalValue?: number;
+          lastAvgRet?: number;
+        };
         if (Array.isArray(parsed.slugs) && parsed.slugs.length > 0) {
           const validSet = new Set(stocks.map((s) => s.routeSlug));
           const clean = parsed.slugs.filter((sl) => validSet.has(sl));
@@ -132,6 +143,13 @@ export function ReceiptStudio({
             setSelectedSlugs(clean);
             setActivePreset("custom");
             setRestoredFromSaved(true);
+            if (typeof parsed.lastFinalValue === "number" && typeof parsed.lastAvgRet === "number") {
+              setSavedSnapshot({
+                savedWeek: parsed.updatedWeek || weekLabel,
+                savedFinalValue: parsed.lastFinalValue,
+                savedAvgRet: parsed.lastAvgRet,
+              });
+            }
           }
         }
         if (typeof parsed.budget === "number" && parsed.budget >= 100_000) {
@@ -143,13 +161,7 @@ export function ReceiptStudio({
     }
   }, [stocks]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ slugs: selectedSlugs, budget, updatedWeek: weekLabel }));
-    } catch {
-      // ignore
-    }
-  }, [selectedSlugs, budget, weekLabel]);
+  // Saved receipt sync moved below receipt calculation so lastFinalValue/lastAvgRet persist cleanly
 
   const getRet = (s: ChegamStockRow) =>
     period === "1m" ? s.quote.ret1m : period === "6m" ? s.quote.ret6m : s.quote.ret3m;
@@ -249,8 +261,95 @@ export function ReceiptStudio({
       }
     }
 
-    return { avgRet, finalValue, pnl, benchRet, alpha, perStockAlloc, portCurve, benchCurve, alertStock };
+    return {
+      avgRet,
+      finalValue,
+      pnl,
+      benchRet,
+      alpha,
+      perStockAlloc,
+      portCurve,
+      benchCurve,
+      alertStock,
+      avgRank: Number((valid.reduce((acc, s) => acc + s.categoryRank, 0) / valid.length).toFixed(1)),
+      gradeLabel:
+        alpha >= 15
+          ? "소비 선구안 S등급 · 시장 방어형"
+          : alpha >= 5
+            ? "체감 방어 A등급 · 코스피 초과"
+            : valid.filter((s) => s.quadrant === "mindshare-lead").length >= 2
+              ? "선행 발굴형 · 체감-주가 괴리 집중"
+              : "시장 동행형 · 균형 소비 영수증",
+    };
   }, [selectedStocks, budget, period, kospi]);
+
+  // Counter-factual: what happens if user adds the #1 missing AI-top stock to this receipt?
+  const boosterPick = useMemo(() => {
+    if (selectedStocks.length >= 10) return null;
+    const pickedSet = new Set(selectedSlugs);
+    const candidate = stocks
+      .filter((s) => !pickedSet.has(s.routeSlug) && s.quote.ok && s.categoryRank <= 2)
+      .sort((a, b) => getRet(b) - getRet(a))[0];
+    if (!candidate) return null;
+    const valid = selectedStocks.filter((s) => s.quote.ok);
+    if (valid.length === 0) return null;
+    const candRet = getRet(candidate);
+    if (candRet <= receipt.avgRet + 1.5) return null;
+    const newAvgRet = Number(((valid.reduce((acc, s) => acc + getRet(s), 0) + candRet) / (valid.length + 1)).toFixed(2));
+    const gainPct = Number((newAvgRet - receipt.avgRet).toFixed(2));
+    return { stock: candidate, candRet, newAvgRet, gainPct };
+  }, [stocks, selectedSlugs, selectedStocks, period, receipt.avgRet]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          slugs: selectedSlugs,
+          budget,
+          updatedWeek: weekLabel,
+          lastFinalValue: receipt.finalValue,
+          lastAvgRet: receipt.avgRet,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [selectedSlugs, budget, weekLabel, receipt.finalValue, receipt.avgRet]);
+
+  function downloadMondayReminderIcs() {
+    const now = new Date();
+    const day = now.getDay(); // 0=Sun, 1=Mon
+    const daysToMon = day === 1 ? 7 : (8 - day) % 7 || 7;
+    const target = new Date(now.getTime() + daysToMon * 86400_000);
+    const yyyy = target.getFullYear();
+    const mm = String(target.getMonth() + 1).padStart(2, "0");
+    const dd = String(target.getDate()).padStart(2, "0");
+    const shareFull = `https://chegamju.vercel.app${basketShareUrl}`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//CHEGAMJU//GenRank Weekly Check//KO",
+      "BEGIN:VEVENT",
+      `DTSTART;TZID=Asia/Seoul:${yyyy}${mm}${dd}T084000`,
+      `DTEND;TZID=Asia/Seoul:${yyyy}${mm}${dd}T085500`,
+      `SUMMARY:[체감주] 내 소비 영수증 ${selectedStocks.length}종목 주간 점검 (장 개장 전)`,
+      `DESCRIPTION:GenRank.com 일요일 새 주간 측정 반영 내 영수증 확인: ${shareFull}`,
+      `URL:${shareFull}`,
+      "RRULE:FREQ=WEEKLY;BYDAY=MO",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `chegamju-monday-check-${yyyy}${mm}${dd}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   // Full 44-stock catalog filter
   const filtered = useMemo(() => {
@@ -579,6 +678,31 @@ export function ReceiptStudio({
                     {receipt.benchRet}% ({selectedStocks.length}종목 균등)
                   </span>
                 </div>
+                {"gradeLabel" in receipt && receipt.gradeLabel && (
+                  <div className="receipt-grade-bar">
+                    <strong>{receipt.gradeLabel}</strong>
+                    {"avgRank" in receipt && (
+                      <span className="num" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                        평균 GenRank #{receipt.avgRank}위
+                      </span>
+                    )}
+                  </div>
+                )}
+                {savedSnapshot && (
+                  <div className="receipt-revisit-bar">
+                    <span>
+                      이전 저장({savedSnapshot.savedWeek.slice(0, 12)}) 대비{" "}
+                      <strong
+                        className={`num ${
+                          receipt.finalValue - savedSnapshot.savedFinalValue >= 0 ? "pos" : "neg"
+                        }`}
+                      >
+                        {receipt.finalValue - savedSnapshot.savedFinalValue >= 0 ? "+" : ""}
+                        {formatWon(receipt.finalValue - savedSnapshot.savedFinalValue)}
+                      </strong>
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Itemized Thermal Paper Receipt Lines */}
@@ -702,6 +826,36 @@ export function ReceiptStudio({
                 </div>
               )}
 
+              {/* Counter-factual Missing AI #1 Booster Suggestion */}
+              {boosterPick && (
+                <div className="receipt-booster">
+                  <div className="eyebrow" style={{ color: "var(--pine)", marginBottom: 3 }}>
+                    가정 시뮬레이션 · 영수증 보완 1픽
+                  </div>
+                  <div style={{ fontSize: 12.5, lineHeight: 1.48 }}>
+                    AI 상위{" "}
+                    <strong>
+                      {boosterPick.stock.companyKo} ({boosterPick.stock.primaryCategoryKo} #
+                      {boosterPick.stock.categoryRank})
+                    </strong>
+                    를 추가하면 {pLabel} 수익률이{" "}
+                    <strong className="num pos">+{boosterPick.gainPct}%p</strong> 개선(
+                    <span className="num">
+                      {boosterPick.newAvgRet >= 0 ? "+" : ""}
+                      {boosterPick.newAvgRet}%
+                    </span>
+                    )됩니다.
+                  </div>
+                  <button
+                    type="button"
+                    className="booster-add-btn"
+                    onClick={() => toggleSlug(boosterPick.stock.routeSlug)}
+                  >
+                    + {boosterPick.stock.companyKo} 영수증에 바로 추가
+                  </button>
+                </div>
+              )}
+
               <EquityCurveChart
                 portfolioSeries={receipt.portCurve}
                 benchmarkSeries={receipt.benchCurve}
@@ -727,6 +881,9 @@ export function ReceiptStudio({
                   textToCopy={orderChecklistMemo}
                   variant="secondary"
                 />
+                <button type="button" onClick={downloadMondayReminderIcs} className="btn-subtle">
+                  매주 월요일 08:40 장 전 재방문 알림 (.ics 저장)
+                </button>
               </div>
 
               <div className="receipt-barcode">
