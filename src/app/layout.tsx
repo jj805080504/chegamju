@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { SITE_URL, buildHomeMetadata } from "@/lib/seo";
-import "./tokens.css";
 import "./globals.css";
-import "./responsive.css";
 
 export const viewport: Viewport = {
   width: "device-width",
