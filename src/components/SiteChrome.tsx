@@ -105,8 +105,14 @@ export function SiteFooter({ weekLabel, runId }: { weekLabel: string; runId?: st
               GenRank.com API v2 공식 문서 →
             </a>
             <Link href="/methodology" className="inline-link">
-              산출 기준 · 주간 캐시 상태 · 오류/빈 화면 점검 →
+              산출 기준 · 주간 캐시 상태 →
             </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", fontSize: 12, color: "var(--ink-muted)" }}>
+              <span>상태 화면 점검:</span>
+              <Link href="/?state=empty#catalog" className="ext-link">빈 결과</Link>
+              <Link href="/?state=slow" className="ext-link">응답 지연</Link>
+              <Link href="/?state=error" className="ext-link">API 오류</Link>
+            </div>
             <Link href="/basket" className="inline-link">
               내 체감주 모의 체결 영수증 리포트 →
             </Link>

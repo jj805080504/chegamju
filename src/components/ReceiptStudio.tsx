@@ -89,6 +89,7 @@ export function ReceiptStudio({
   const [momentTab, setMomentTab] = useState<MomentTab>("popular");
   const [budget, setBudget] = useState<number>(5_000_000);
   const [period, setPeriod] = useState<"1m" | "3m" | "6m">("3m");
+  const [weightMode, setWeightMode] = useState<"genrank" | "equal">("genrank");
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(defaultSlugs);
   const [restoredFromSaved, setRestoredFromSaved] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<{
@@ -181,14 +182,17 @@ export function ReceiptStudio({
   const receipt = useMemo(() => {
     const valid = selectedStocks.filter((s) => s.quote.ok);
     const benchRet = period === "1m" ? kospi.ret1m : period === "6m" ? kospi.ret6m : kospi.ret3m;
+    const weightsBySlug: Record<string, number> = {};
     if (valid.length === 0) {
       return {
         avgRet: 0,
+        equalRet: 0,
+        weightSpread: 0,
         finalValue: budget,
         pnl: 0,
         benchRet,
         alpha: 0,
-        perStockAlloc: 0,
+        weightsBySlug,
         portCurve: [],
         benchCurve: [],
         alertStock: null as ChegamStockRow | null,
@@ -197,11 +201,21 @@ export function ReceiptStudio({
       };
     }
 
-    const avgRet = Number((valid.reduce((acc, s) => acc + getRet(s), 0) / valid.length).toFixed(2));
+    // Live GenRank API score-proportional weighting vs equal-weight baseline
+    const totalScore = valid.reduce((acc, s) => acc + Math.max(10, s.genrankScore), 0);
+    for (const s of valid) {
+      weightsBySlug[s.routeSlug] =
+        weightMode === "genrank" ? Math.max(10, s.genrankScore) / totalScore : 1 / valid.length;
+    }
+
+    const equalRet = Number((valid.reduce((acc, s) => acc + getRet(s), 0) / valid.length).toFixed(2));
+    const avgRet = Number(
+      valid.reduce((acc, s) => acc + getRet(s) * (weightsBySlug[s.routeSlug] ?? 0), 0).toFixed(2)
+    );
+    const weightSpread = Number((avgRet - equalRet).toFixed(2));
     const finalValue = Math.round(budget * (1 + avgRet / 100));
     const pnl = finalValue - budget;
     const alpha = Number((avgRet - benchRet).toFixed(2));
-    const perStockAlloc = Math.round(budget / valid.length);
     const alertStock =
       [...valid].sort((a, b) => b.divergenceScore - a.divergenceScore).find((s) => s.quadrant === "mindshare-lead") ??
       [...valid].sort((a, b) => b.divergenceScore - a.divergenceScore)[0] ??
@@ -219,25 +233,27 @@ export function ReceiptStudio({
     const portCurve: { date: string; pct: number }[] = [];
     if (minLen >= 2) {
       for (let i = 0; i < minLen; i++) {
-        let sumPct = 0;
+        let weightedPct = 0;
         let dateStr = "";
         for (const s of valid) {
           const ser = s.quote.series.slice(-minLen);
           const base = ser[0].close || 1;
-          sumPct += ((ser[i].close - base) / base) * 100;
+          weightedPct += (((ser[i].close - base) / base) * 100) * (weightsBySlug[s.routeSlug] ?? 0);
           dateStr = ser[i].date;
         }
-        portCurve.push({ date: dateStr, pct: Number((sumPct / valid.length).toFixed(2)) });
+        portCurve.push({ date: dateStr, pct: Number(weightedPct.toFixed(2)) });
       }
     }
 
     return {
       avgRet,
+      equalRet,
+      weightSpread,
       finalValue,
       pnl,
       benchRet,
       alpha,
-      perStockAlloc,
+      weightsBySlug,
       portCurve,
       benchCurve,
       alertStock,
@@ -251,7 +267,7 @@ export function ReceiptStudio({
               ? "선행 발굴형 · 괴리 집중"
               : "시장 동행형 · 균형 영수증",
     };
-  }, [selectedStocks, budget, period, kospi]);
+  }, [selectedStocks, budget, period, weightMode, kospi]);
 
   const boosterPick = useMemo(() => {
     if (selectedStocks.length >= 10) return null;
@@ -313,7 +329,7 @@ export function ReceiptStudio({
 
   const basketShareUrl = `/basket?tickers=${encodeURIComponent(
     selectedStocks.map((s) => s.ticker).join(",")
-  )}&budget=${budget}&period=${period}`;
+  )}&budget=${budget}&period=${period}&weight=${weightMode}`;
 
   const receiptPngUrl = useMemo(() => {
     const qs = new URLSearchParams({
@@ -423,6 +439,25 @@ export function ReceiptStudio({
                   {p === "1m" ? "1개월" : p === "3m" ? "3개월" : "6개월"}
                 </button>
               ))}
+            </div>
+            <div className="seg-group">
+              <span className="control-label">배분</span>
+              <button
+                type="button"
+                className="pill-btn"
+                data-active={weightMode === "genrank"}
+                onClick={() => setWeightMode("genrank")}
+              >
+                GenRank 점수 비례
+              </button>
+              <button
+                type="button"
+                className="pill-btn"
+                data-active={weightMode === "equal"}
+                onClick={() => setWeightMode("equal")}
+              >
+                균등 배분
+              </button>
             </div>
           </div>
 
@@ -568,9 +603,20 @@ export function ReceiptStudio({
                   <span>같은 기간 코스피(^KS11)</span>
                   <span className="num">
                     {receipt.benchRet >= 0 ? "+" : ""}
-                    {receipt.benchRet}% ({selectedStocks.length}종목 균등)
+                    {receipt.benchRet}% ({selectedStocks.length}종목{" "}
+                    {weightMode === "genrank" ? "AI점수 비례" : "균등"})
                   </span>
                 </div>
+                {weightMode === "genrank" && (
+                  <div className="receipt-subrow" style={{ fontSize: 11.5 }}>
+                    <span>GenRank 점수 비례 vs 균등 차이</span>
+                    <strong className={`num ${receipt.weightSpread >= 0 ? "pos" : "neg"}`}>
+                      {receipt.weightSpread >= 0 ? "+" : ""}
+                      {receipt.weightSpread}%p (균등 {receipt.equalRet >= 0 ? "+" : ""}
+                      {receipt.equalRet}%)
+                    </strong>
+                  </div>
+                )}
                 {receipt.gradeLabel && (
                   <div className="receipt-grade-bar">
                     <strong>{receipt.gradeLabel}</strong>
@@ -598,7 +644,9 @@ export function ReceiptStudio({
                 ) : (
                   selectedStocks.map((s, idx) => {
                     const r = getRet(s);
-                    const spnl = Math.round((receipt.perStockAlloc * r) / 100);
+                    const w = receipt.weightsBySlug[s.routeSlug] ?? 0;
+                    const alloc = Math.round(budget * w);
+                    const spnl = Math.round((alloc * r) / 100);
                     return (
                       <li key={s.routeSlug} className="receipt-item">
                         <div className="receipt-item-top">
@@ -609,7 +657,9 @@ export function ReceiptStudio({
                             <Link href={`/b/${s.routeSlug}`} className="stock-name">
                               {s.companyKo}
                             </Link>
-                            <span className="ticker-tag">{s.ticker}</span>
+                            <span className="ticker-tag">
+                              {Math.round(w * 100)}%
+                            </span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                             <strong className={`num ${r >= 0 ? "pos" : "neg"}`}>
@@ -630,13 +680,13 @@ export function ReceiptStudio({
 
                         <div className="receipt-item-links">
                           <Link href={`/c/${s.primaryCategoryKey}`} className="inline-link" style={{ fontSize: 11.5 }}>
-                            {s.primaryCategoryKo} #{s.categoryRank}
+                            {s.primaryCategoryKo} #{s.categoryRank} (점수 {s.genrankScore})
                           </Link>
                           <a href={s.genrankEntityUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
-                            GenRank 브랜드 ↗
+                            GenRank 브랜드 원문 ↗
                           </a>
                           <a href={s.genrankCategoryUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
-                            GenRank 카테고리 ↗
+                            GenRank 카테고리 원문 ↗
                           </a>
                         </div>
                       </li>

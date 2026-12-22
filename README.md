@@ -49,6 +49,6 @@ npm run build && npm run start
 
 ## 4. 재방문 장치 · 동적 SEO/OG · GenRank 원문 연결
 
-- **재방문**: 상단·영수증 헤더 `다음 새 측정(12.27)까지 D-5` 카운트다운 + `localStorage` 이전 영수증 대비 평가액 자동 비교 + **매주 월요일 08:40 알림(`.ics` 캘린더 저장)**.
+- **재방문 & GenRank 점수 가중 배분**: 영수증의 종목별 투자 비중과 최종 수익률을 실시간 **GenRank API 추천 점수 비례 가중치(`score_i / Σscore`)**로 직접 산출하며(균등 배분 전환·수익률 격차 즉시 대조), 상단·영수증 `다음 새 측정까지 D-N` 카운트다운 + `localStorage` 이전 영수증 대비 평가액 비교 + **매주 월요일 08:40 알림(`.ics` 캘린더 저장)**을 제공합니다.
 - **페이지별 동적 SEO·OG (`src/lib/seo.ts`, `/api/og`)**: 6개 경로(`/`, `/b/[slug]`, `/c/[key]`, `/q/[slug]`, `/basket`, `/methodology`)마다 실시간 수치 반영 `title`·`description`·`canonical`·`og:image` 생성.
 - **클릭 가능 원문 링크**: 첫 화면 HTML에 `genrank.com/ko-kr/e/...`(브랜드 95건)·`/c/...`(카테고리 113건)·`/q/...`(질문 9건) 총 217개 원문 링크와 측정 주를 병기합니다.

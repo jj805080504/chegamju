@@ -12,11 +12,12 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ tickers?: string; budget?: string; period?: string }>;
+  searchParams: Promise<{ tickers?: string; budget?: string; period?: string; weight?: string }>;
 }): Promise<Metadata> {
   const sp = await searchParams;
   const budget = Math.max(100_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
   const period: "1m" | "3m" | "6m" = sp.period === "1m" || sp.period === "6m" ? sp.period : "3m";
+  const weightMode: "genrank" | "equal" = sp.weight === "equal" ? "equal" : "genrank";
 
   const snapshot = await getHomeSnapshot().catch(() => null);
   if (!snapshot) {
@@ -32,8 +33,21 @@ export async function generateMetadata({
   }
   const getRet = (s: (typeof snapshot.stocks)[number]) =>
     period === "1m" ? s.quote.ret1m : period === "6m" ? s.quote.ret6m : s.quote.ret3m;
-  const valid = picked.filter((s) => s.quote.ok);
-  const avgRet = valid.length ? Number((valid.reduce((a, s) => a + getRet(s), 0) / valid.length).toFixed(2)) : 0;
+  const validMeta = picked.filter((s) => s.quote.ok);
+  const totalScoreMeta = validMeta.reduce((a, s) => a + Math.max(10, s.genrankScore), 0);
+  const avgRet = validMeta.length
+    ? Number(
+        validMeta
+          .reduce(
+            (a, s) =>
+              a +
+              getRet(s) *
+                (weightMode === "genrank" ? Math.max(10, s.genrankScore) / totalScoreMeta : 1 / validMeta.length),
+            0
+          )
+          .toFixed(2)
+      )
+    : 0;
   const benchRet = period === "1m" ? snapshot.kospi.ret1m : period === "6m" ? snapshot.kospi.ret6m : snapshot.kospi.ret3m;
   const alpha = Number((avgRet - benchRet).toFixed(2));
   const finalValue = Math.round(budget * (1 + avgRet / 100));
@@ -53,7 +67,7 @@ export async function generateMetadata({
 export default async function BasketPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tickers?: string; budget?: string; period?: string }>;
+  searchParams: Promise<{ tickers?: string; budget?: string; period?: string; weight?: string }>;
 }) {
   const sp = await searchParams;
   const snapshot = await getHomeSnapshot();
@@ -61,6 +75,7 @@ export default async function BasketPage({
 
   const budget = Math.max(100_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
   const period: "1m" | "3m" | "6m" = sp.period === "1m" || sp.period === "6m" ? sp.period : "3m";
+  const weightMode: "genrank" | "equal" = sp.weight === "equal" ? "equal" : "genrank";
   const pLabel = period === "1m" ? "1개월" : period === "6m" ? "6개월" : "3개월";
 
   const requestedTickers = sp.tickers
@@ -82,7 +97,12 @@ export default async function BasketPage({
     period === "1m" ? s.quote.ret1m : period === "6m" ? s.quote.ret6m : s.quote.ret3m;
 
   const valid = picked.filter((s) => s.quote.ok);
-  const avgRet = valid.length ? Number((valid.reduce((a, s) => a + getRet(s), 0) / valid.length).toFixed(2)) : 0;
+  const totalScore = valid.reduce((a, s) => a + Math.max(10, s.genrankScore), 0);
+  const weightOf = (s: (typeof stocks)[number]) =>
+    !valid.length ? 0 : weightMode === "genrank" ? Math.max(10, s.genrankScore) / totalScore : 1 / valid.length;
+  const avgRet = valid.length
+    ? Number(valid.reduce((a, s) => a + getRet(s) * weightOf(s), 0).toFixed(2))
+    : 0;
   const finalValue = Math.round(budget * (1 + avgRet / 100));
   const pnl = finalValue - budget;
   const benchRet = period === "1m" ? kospi.ret1m : period === "6m" ? kospi.ret6m : kospi.ret3m;
@@ -102,22 +122,22 @@ export default async function BasketPage({
   const portCurve: { date: string; pct: number }[] = [];
   if (minLen >= 2) {
     for (let i = 0; i < minLen; i++) {
-      let sumPct = 0;
+      let weightedPct = 0;
       let dt = "";
       for (const s of valid) {
         const ser = s.quote.series.slice(-minLen);
         const base = ser[0].close || 1;
-        sumPct += ((ser[i].close - base) / base) * 100;
+        weightedPct += (((ser[i].close - base) / base) * 100) * weightOf(s);
         dt = ser[i].date;
       }
-      portCurve.push({ date: dt, pct: Number((sumPct / valid.length).toFixed(2)) });
+      portCurve.push({ date: dt, pct: Number(weightedPct.toFixed(2)) });
     }
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://chegamju.vercel.app";
   const shareUrl = `${siteUrl}/basket?tickers=${encodeURIComponent(
     picked.map((s) => s.ticker).join(",")
-  )}&budget=${budget}&period=${period}`;
+  )}&budget=${budget}&period=${period}&weight=${weightMode}`;
 
   const memoText = [
     `# 체감주 바스켓 백테스트 리포트 (${weekLabel})`,
@@ -248,14 +268,18 @@ export default async function BasketPage({
               <tbody>
                 {picked.map((s) => {
                   const r = getRet(s);
-                  const spnl = Math.round((perStockAlloc * r) / 100);
+                  const w = weightOf(s);
+                  const stockAlloc = Math.round(budget * w);
+                  const spnl = Math.round((stockAlloc * r) / 100);
                   return (
                     <tr key={s.routeSlug}>
                       <td>
                         <Link href={`/b/${s.routeSlug}`} className="stock-name">
                           {s.companyKo}
                         </Link>
-                        <div className="brand-sub">{s.matchedBrandName}</div>
+                        <div className="brand-sub">
+                          {s.matchedBrandName} · 비중 {Math.round(w * 100)}% (GenRank {s.genrankScore})
+                        </div>
                       </td>
                       <td>
                         <Link href={`/c/${s.primaryCategoryKey}`} className="inline-link" style={{ fontSize: 12.5 }}>
@@ -270,7 +294,7 @@ export default async function BasketPage({
                           </a>
                         </div>
                       </td>
-                      <td className="right num">{perStockAlloc.toLocaleString("ko-KR")}원</td>
+                      <td className="right num">{stockAlloc.toLocaleString("ko-KR")}원</td>
                       <td className="right num">{s.quote.ok ? formatPrice(s.quote.price, s.quote.currency) : "—"}</td>
                       <td className={`right num ${r >= 0 ? "pos" : "neg"}`} style={{ fontWeight: 700 }}>
                         {r >= 0 ? "+" : ""}
