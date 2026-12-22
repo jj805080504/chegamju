@@ -96,11 +96,15 @@ export function ReceiptStudio({
     savedFinalValue: number;
   } | null>(null);
   const [diagnosticState, setDiagnosticState] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   useEffect(() => {
     try {
       const st = new URLSearchParams(window.location.search).get("state");
-      if (st) setDiagnosticState(st);
+      if (st) {
+        setDiagnosticState(st);
+        if (st === "empty") setCatalogOpen(true);
+      }
 
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -486,11 +490,33 @@ export function ReceiptStudio({
 
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px dotted var(--rule)", fontSize: 12, color: "var(--ink-muted)" }}>
             <span>전체 44개 상장사 중 최대 10종목까지 영수증에 인쇄할 수 있습니다.</span>
-            <a href="#catalog" className="inline-link">44개 전체 검색·추가 ↓</a>
+            <button
+              type="button"
+              onClick={() => setCatalogOpen(true)}
+              className="inline-link"
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12 }}
+            >
+              44개 전체 검색·추가 펼치기 ↓
+            </button>
           </div>
         </div>
 
         <aside className="receipt-column" aria-label="내 체감주 모의 체결 영수증">
+          {/* Mobile-only instant preset switcher right above the Thermal Receipt */}
+          <div className="mobile-only-presets" role="group" aria-label="모바일 빠른 영수증 전환">
+            {LIFE_PRESETS.map((pr) => (
+              <button
+                key={`m-${pr.id}`}
+                type="button"
+                className="preset-btn"
+                data-active={activePreset === pr.id}
+                onClick={() => applyPreset(pr)}
+              >
+                {pr.label}
+              </button>
+            ))}
+          </div>
+
           <div className="thermal-receipt">
             <SawtoothEdge />
             <div className="receipt-body">
@@ -705,15 +731,39 @@ export function ReceiptStudio({
 
       {findingsSlot}
 
-      <StockCatalog
-        stocks={stocks}
-        period={period}
-        weekLabel={weekLabel}
-        selectedSlugs={selectedSlugs}
-        onToggle={toggleSlug}
-        forceEmpty={diagnosticState === "empty"}
-        onClearForceEmpty={() => setDiagnosticState(null)}
-      />
+      <section className="section" id="catalog">
+        <div className="catalog-toggle-bar">
+          <div>
+            <strong style={{ fontFamily: "var(--font-serif)", fontSize: 17 }}>
+              44개 전체 상장사 검색 · 영수증 품목 추가
+            </strong>
+            <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 2 }}>
+              국내 KRX·코스닥 34곳 + 해외 상장 소비재 10곳을 업종·괴리·검색어로 찾아 영수증에 담습니다.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: "auto", padding: "0 16px", minHeight: 40 }}
+            onClick={() => setCatalogOpen((prev) => !prev)}
+            aria-expanded={catalogOpen}
+          >
+            {catalogOpen ? "목록 접기 ▲" : "44개 종목 펼쳐서 찾기 ▼"}
+          </button>
+        </div>
+
+        {catalogOpen && (
+          <StockCatalog
+            stocks={stocks}
+            period={period}
+            weekLabel={weekLabel}
+            selectedSlugs={selectedSlugs}
+            onToggle={toggleSlug}
+            forceEmpty={diagnosticState === "empty"}
+            onClearForceEmpty={() => setDiagnosticState(null)}
+          />
+        )}
+      </section>
     </>
   );
 }

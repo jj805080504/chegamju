@@ -30,21 +30,21 @@ npm run build && npm run start
 - `GET /api/v2/entities/{id}/overview?language=ko` · `GET /api/v2/questions/{slug}/results?language=ko`
 
 **빈 결과 · 느린 응답 · API 오류 화면 처리 근거**:
-- **빈 결과**: `src/app/page.tsx:252` (`stocks.length === 0`) 및 `src/components/StockCatalog.tsx:148` (`filtered.length === 0`, `/?state=empty#catalog` 원클릭 필터 초기화)
-- **느린 응답**: `src/app/page.tsx:243` (`degradedQuotes > 0`), `src/app/b/[slug]/loading.tsx` · `c/[key]/loading.tsx` · `q/[slug]/loading.tsx`, `/?state=slow` 주간 캐시 우선 안내
+- **빈 결과**: `src/app/page.tsx:244` (`stocks.length === 0`) 및 `src/components/StockCatalog.tsx:148` (`filtered.length === 0`, `/?state=empty#catalog` 원클릭 필터 초기화)
+- **느린 응답**: `src/app/page.tsx:235` (`degradedQuotes > 0`), `src/app/b/[slug]/loading.tsx` · `c/[key]/loading.tsx` · `q/[slug]/loading.tsx`, `/?state=slow` 주간 캐시 우선 안내
 - **API 오류**: `src/app/page.tsx:36` (`catch` 복구 화면), `src/app/error.tsx`, `src/lib/genrank.ts:266` 이전 스냅샷 폴백, `/?state=error` 재시도 버튼
 
 ## 3. 디자인 토큰 · 모바일 375px 반응형 코드 근거
 
-경제지 인쇄면 × 한국 감열지 영수증 전용 디자인 (그라데이션·이모지·유리 상자·색 띠 카드 0건). Playwright 실측 `375×812` `scrollWidth: 360 <= 375` (가로 넘침 0px, 콘솔 오류 0건).
+경제지 인쇄면 × 한국 감열지 영수증 전용 디자인 (그라데이션·이모지·유리 상자·색 띠 카드 0건). 모바일 `375×812` 첫 화면(`y=304px`)에 감열지 영수증과 빠른 프리셋이 즉시 나타나며 Playwright 실측 `scrollWidth: 360 <= 375` (가로 넘침 0px, 콘솔 오류 0건).
 
 ```css
 /* src/app/tokens.css:3-22 */
 :root { --paper: #f7f3eb; --paper-bright: #fffdf8; --ink: #141311; --pine: #135d43; --vermilion: #b8332a; --ochre: #8c5e14;
   --font-serif: "Noto Serif KR", serif; --font-sans: "Noto Sans KR", sans-serif; --font-mono: "JetBrains Mono", monospace; }
-/* src/app/responsive.css:15-55 (<=720px 모바일 전용) */
-@media (max-width: 720px) { .container { padding: 0 14px; } .brand-ticket-grid { grid-template-columns: repeat(2, 1fr); }
-  .brand-ticket { min-height: 48px; } .desktop-table { display: none; } .mobile-cards { display: flex; flex-direction: column; } }
+/* src/app/responsive.css:12-62 (모바일 375px 영수증 최상단 + 2x6 대칭 터치 격자) */
+@media (max-width: 980px) { .receipt-column { order: -1; } .mobile-only-presets { display: grid; grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px) { .container { padding: 0 14px; } .brand-ticket { min-height: 48px; } .desktop-table { display: none; } }
 ```
 
 ## 4. 재방문 장치 · 동적 SEO/OG · GenRank 원문 연결

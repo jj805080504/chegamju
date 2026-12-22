@@ -216,28 +216,20 @@ export default async function HomePage() {
             내 일상 소비 영수증을 AI 추천 주식으로 바꿨다면?
           </h1>
           <p className="hero-deck">
-            생활 속 소비재 종목에 직접 투자하는 <strong>2030 직장인 개인 투자자</strong>가 일요일 밤~월요일 장 시작
-            전에 여는 도구입니다. 지금 쓰는 브랜드를 고르면{" "}
+            <strong>2030 직장인 개인 투자자</strong>의 월요일 장 전 점검 — 쓰는 브랜드를 고르면{" "}
             <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer" className="inline-link">
               GenRank.com
             </a>{" "}
-            한국어 추천 순위({weekLabel})와 상장 모회사 실주가로 모의 체결 영수증을 즉시 인쇄합니다.
-          </p>
-          <div className="hero-ticker-bar">
-            <span>※ AI 추천 순위는 실적·품질 순위가 아니며 투자 권유가 아닌 과거 주가 대조 도구입니다.</span>
-            <span className="num">
-              코스피 3개월{" "}
+            추천 순위와 실주가로 감열지 영수증을 즉시 인쇄합니다.{" "}
+            <span className="num" style={{ fontSize: 12.5, color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+              (코스피 3M{" "}
               <strong className={discovery.kospi3m >= 0 ? "pos" : "neg"}>
                 {discovery.kospi3m >= 0 ? "+" : ""}
                 {discovery.kospi3m}%
-              </strong>{" "}
-              · 나스닥 3개월{" "}
-              <strong className={discovery.nasdaq3m >= 0 ? "pos" : "neg"}>
-                {discovery.nasdaq3m >= 0 ? "+" : ""}
-                {discovery.nasdaq3m}%
               </strong>
+              )
             </span>
-          </div>
+          </p>
         </section>
 
         {degradedQuotes > 0 && (

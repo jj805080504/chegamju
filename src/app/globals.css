@@ -188,3 +188,4 @@ button, input, select { font-family: inherit; }
 
   .site-footer { margin-top: 40px; border-top: 3px double var(--rule-strong); background: var(--paper-bright); padding: 24px 0 34px; font-size: 13px; color: var(--ink-secondary); }
   .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; }
+  .catalog-toggle-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; background: var(--paper-bright); border: 1px solid var(--rule); border-top: 2px solid var(--ink); }

@@ -1,29 +1,34 @@
 /* CHEGAMJU Mobile-First Responsive Layout (375px / 720px / 980px)
-   Verified 0px horizontal overflow (scrollWidth 360 <= 375 on 375x812 viewport). */
+   Verified 0px horizontal overflow (scrollWidth 360 <= 375 on 375x812 viewport).
+   On mobile, the Thermal Paper Receipt + 1-tap presets appear IMMEDIATELY above the fold! */
 .mobile-cards { display: none; }
+.mobile-only-presets { display: none; }
 
 @media (max-width: 980px) {
   .receipt-studio, .detail-grid, .broadsheet-lead, .findings-strip, .two-col-dir, .footer-grid {
     grid-template-columns: 1fr;
   }
   .lead-main { border-right: none; border-bottom: 1px solid var(--rule); }
-  .receipt-column { position: static; }
+  /* Place iconic Thermal Paper Receipt FIRST on mobile so 375x812 above-the-fold shines immediately */
+  .receipt-column { order: -1; position: static; }
+  .mobile-only-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
   .finding-col { border-right: none; border-bottom: 1px solid var(--rule); padding: 18px 0; }
   .finding-col:last-child { border-bottom: none; }
 }
 
 @media (max-width: 720px) {
   .container { padding: 0 14px; }
-  .masthead-top { font-size: 11px; padding: 8px 0; gap: 4px 10px; }
+  .masthead-top { font-size: 11px; padding: 6px 0; gap: 2px 8px; }
   .masthead-right-note, .masthead-dot { display: none; }
-  .masthead-main { padding: 12px 0 10px; gap: 8px 16px; }
-  .brand-title { font-size: 23px; }
-  .brand-en { font-size: 10px; }
-  .nav-links { width: 100%; gap: 2px 12px; font-size: 12.5px; border-top: 1px solid var(--rule); padding-top: 6px; }
-  .nav-link { padding: 5px 0; }
-  .editorial-hero { padding: 16px 0 14px; }
-  .hero-headline { font-size: 24px; line-height: 1.24; }
-  .hero-deck { font-size: 13.5px; margin-top: 6px; }
+  .masthead-main { padding: 9px 0 8px; gap: 6px 12px; }
+  .brand-title { font-size: 22px; }
+  .brand-en { font-size: 9.5px; }
+  .nav-links { width: 100%; gap: 2px 11px; font-size: 12px; border-top: 1px solid var(--rule); padding-top: 5px; }
+  .nav-link { padding: 3px 0; }
+  .editorial-hero { padding: 12px 0 10px; }
+  .hero-headline { font-size: 21px; line-height: 1.24; }
+  .hero-deck { font-size: 12.5px; margin-top: 4px; line-height: 1.45; }
+  .receipt-studio { gap: 16px; padding-bottom: 20px; }
   .brand-ticket-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .brand-ticket { min-height: 48px; padding: 8px 9px; }
   .ticket-brand { font-size: 13px; }
@@ -31,8 +36,9 @@
   .preset-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .preset-btn { min-height: 38px; font-size: 12px; }
   .studio-controls { flex-direction: column; align-items: stretch; gap: 8px; }
-  .receipt-body { padding: 18px 15px 16px; }
-  .receipt-total-val { font-size: 28px; }
+  .receipt-body { padding: 14px 14px 14px; }
+  .receipt-title { font-size: 18px; }
+  .receipt-total-val { font-size: 27px; }
   .receipt-stamp { font-size: 11px; padding: 3px 8px; }
   .receipt-grade-bar { flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; }
   .receipt-item-top { flex-wrap: wrap; gap: 4px; }
