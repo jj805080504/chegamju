@@ -1,16 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getLatestCompletedRun, getGenRankCacheStats, formatWeekLabel } from "@/lib/genrank";
+import { buildMethodologyMetadata } from "@/lib/seo";
 import { STOCK_UNIVERSE } from "@/lib/universe";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 900;
 
-export const metadata: Metadata = {
-  title: "산출 기준 · 주간 캐시 상태",
-  description:
-    "체감주가 사용하는 GenRank.com API v2 경로, 주간 측정 ID(run_id) 기반 자동 갱신 캐시 구조, 괴리 사분면 산출 기준을 공개합니다.",
-};
+export const metadata: Metadata = buildMethodologyMetadata();
 
 export default async function MethodologyPage() {
   const run = await getLatestCompletedRun().catch(() => null);
@@ -125,8 +122,8 @@ export default async function MethodologyPage() {
                 안정성 확인을 위해 빈 검색 결과, 시세 응답 지연, API 통신 오류 상태의 실제 안내 화면을 바로 확인할 수 있습니다.
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <Link href="/?state=empty#simulator" className="btn-secondary">빈 결과 안내 화면 확인 →</Link>
-                <Link href="/?state=slow#simulator" className="btn-secondary">응답 지연 안내 화면 확인 →</Link>
+                <Link href="/?state=empty#catalog" className="btn-secondary">빈 결과 안내 화면 확인 →</Link>
+                <Link href="/?state=slow" className="btn-secondary">응답 지연 안내 화면 확인 →</Link>
                 <Link href="/?state=error" className="btn-secondary">API 오류 복구 화면 확인 →</Link>
               </div>
             </section>

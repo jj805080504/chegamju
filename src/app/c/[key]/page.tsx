@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getCategoryDetail } from "@/lib/service";
-import { FEATURED_CATEGORIES } from "@/lib/universe";
+import { buildCategoryMetadata } from "@/lib/seo";
 import { formatPrice } from "@/lib/market";
 import { GenRankApiError } from "@/lib/genrank";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 900;
 
 export async function generateMetadata({
   params,
@@ -14,19 +14,19 @@ export async function generateMetadata({
   params: Promise<{ key: string }>;
 }): Promise<Metadata> {
   const { key } = await params;
-  const known = FEATURED_CATEGORIES.find((c) => c.key === key);
-  const label = known?.labelKo ?? key;
-  const title = `${label} — 카테고리별 AI 체감 순위 × 상장사 주가`;
-  const description = `GenRank.com '${label}' 카테고리의 주간 브랜드 순위 변동과 상장 모회사의 3개월 실제 주가를 대조합니다.`;
-  const ogUrl = `/api/og?kicker=${encodeURIComponent("CATEGORY LEDGER · GENRANK.COM")}&title=${encodeURIComponent(
-    label
-  )}&sub=${encodeURIComponent("카테고리 내 AI 추천 순위와 상장 모회사 주가 대조")}`;
-
-  return {
-    title,
-    description,
-    openGraph: { title, description, images: [{ url: ogUrl, width: 1200, height: 630 }] },
-  };
+  const detail = await getCategoryDetail(key).catch(() => null);
+  return buildCategoryMetadata(
+    key,
+    detail
+      ? {
+          labelKo: detail.category.name_ko || detail.category.name_en,
+          listedCount: detail.listedCount,
+          avg3m: detail.avg3m,
+          topBrand: detail.rows[0]?.name,
+          weekLabel: detail.weekLabel,
+        }
+      : undefined
+  );
 }
 
 export default async function CategoryDetailPage({
@@ -177,7 +177,7 @@ export default async function CategoryDetailPage({
                       </td>
                       <td className="right">
                         <a href={r.genrankUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
-                          GenRank ↗
+                          GenRank 브랜드 ↗
                         </a>
                       </td>
                     </tr>
@@ -205,7 +205,7 @@ export default async function CategoryDetailPage({
                         &ldquo;{q.text}&rdquo;
                       </Link>
                       <a href={q.genrankUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
-                        원문 ↗
+                        GenRank 질문 ↗
                       </a>
                     </li>
                   ))}

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getQuestionDetail } from "@/lib/service";
-import { FEATURED_QUESTIONS } from "@/lib/universe";
+import { buildQuestionMetadata } from "@/lib/seo";
 import { GenRankApiError } from "@/lib/genrank";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 900;
 
 export async function generateMetadata({
   params,
@@ -13,19 +13,22 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const known = FEATURED_QUESTIONS.find((q) => q.slug === slug);
-  const qText = known?.text ?? slug;
-  const title = `"${qText}" — 6개 AI 답변 속 상장사 수익률 비교`;
-  const description = `GenRank.com 질문 '${qText}'에 대해 6개 AI 모델이 추천한 상장사들의 최근 3개월 실제 주가 수익률을 모델별로 비교합니다.`;
-  const ogUrl = `/api/og?kicker=${encodeURIComponent("QUESTION × 6 AI MODELS")}&title=${encodeURIComponent(
-    qText
-  )}&sub=${encodeURIComponent("6개 AI가 이 질문에 꺼낸 상장 브랜드의 3개월 수익률 대결")}`;
-
-  return {
-    title,
-    description,
-    openGraph: { title, description, images: [{ url: ogUrl, width: 1200, height: 630 }] },
-  };
+  const detail = await getQuestionDetail(slug).catch(() => null);
+  const ranked = detail
+    ? [...detail.modelPortfolios].filter((m) => m.avg3m != null).sort((a, b) => (b.avg3m ?? -999) - (a.avg3m ?? -999))
+    : [];
+  return buildQuestionMetadata(
+    slug,
+    detail
+      ? {
+          text: detail.question.text,
+          mentionedCount: detail.mentionedTickers.length,
+          bestModel: ranked[0]?.modelName,
+          bestRet: ranked[0]?.avg3m ?? null,
+          weekLabel: detail.weekLabel,
+        }
+      : undefined
+  );
 }
 
 export default async function QuestionDetailPage({

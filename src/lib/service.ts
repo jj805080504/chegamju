@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import {
   fetchAllCategoriesKo,
   fetchCategoryRankings,
@@ -45,7 +46,7 @@ export interface ChegamStockRow {
   primaryCategoryKo: string;
   categoryRank: number;
   previousRank: number | null;
-  rankDelta: number | null; // positive = rose in rank
+  rankDelta: number | null;
   genrankScore: number;
   matchedCategoryCount: number;
   genrankEntityUrl: string;
@@ -53,21 +54,30 @@ export interface ChegamStockRow {
 
   // Live Market metrics
   quote: MarketQuote;
-  alpha1m: number; // vs benchmark (KOSPI for KR, NASDAQ for Global)
+  alpha1m: number;
   alpha3m: number;
   alpha6m: number;
   benchmarkName: string;
 
-  // Cross-domain Mindshare vs Market Divergence Index
-  // High positive = strong AI recommendation rank yet stock lagged benchmark ("체감 선행 · 주가 미반영")
   divergenceScore: number;
   quadrant: QuadrantId;
   quadrantLabel: string;
 
-  // External verification links
   naverUrl: string | null;
   yahooUrl: string;
   dartUrl: string | null;
+}
+
+export interface QuestionSpreadFinding {
+  slug: string;
+  text: string;
+  genrankQuestionUrl: string;
+  bestModel: string;
+  bestRet3m: number;
+  worstModel: string;
+  worstRet3m: number;
+  spreadPct: number;
+  modelCount: number;
 }
 
 export interface AggregateDiscovery {
@@ -80,14 +90,18 @@ export interface AggregateDiscovery {
   nasdaq3m: number;
   krTopAvg3m: number;
   krTopAvg1m: number;
+  globalAvg3m: number;
   krAlpha3m: number;
   krOutperformCount: number;
+  rank1TotalCount: number;
+  rank1NegativeCount: number;
   mindshareLeadCount: number;
   dualStrengthCount: number;
   topDivergence: ChegamStockRow | null;
   topDualStrength: ChegamStockRow | null;
   top1mMover: ChegamStockRow | null;
   rankRisersCount: number;
+  questionSpread: QuestionSpreadFinding | null;
 }
 
 export interface HomeSnapshot {
@@ -112,8 +126,10 @@ function classifyQuadrant(
   const highMindshare = rank <= 2 || score >= 180;
   const strongMarket = ret3m >= 0 || alpha3m >= 12;
 
-  // Divergence Index: positive when AI mindshare is top-tier while stock hasn't rallied yet
-  const mindshareStrength = Math.min(100, Math.round((Math.log10(Math.max(10, score)) / Math.log10(1300)) * 75 + (rank === 1 ? 25 : rank === 2 ? 15 : 6)));
+  const mindshareStrength = Math.min(
+    100,
+    Math.round((Math.log10(Math.max(10, score)) / Math.log10(1300)) * 75 + (rank === 1 ? 25 : rank === 2 ? 15 : 6))
+  );
   const marketCooling = Math.max(-40, Math.min(45, -ret3m));
   const divergenceScore = Number((mindshareStrength * 0.65 + marketCooling * 0.85).toFixed(1));
 
@@ -129,11 +145,11 @@ function classifyQuadrant(
   return { quadrant: "dual-lag", label: "체감 · 주가 동반 조정", divergenceScore };
 }
 
-export async function getHomeSnapshot(): Promise<HomeSnapshot> {
-  // 1. Live GenRank categories (1 weekly-cached call covering all 622 categories!)
-  //    + top 6 key sector rankings (for live previous_rank weekly delta!)
-  const [{ data: catData, run }, ...sectorRankings] = await Promise.all([
+async function computeHomeSnapshot(): Promise<HomeSnapshot> {
+  // 1. Live GenRank categories + 6 key sector rankings + 1 flagship question for cross-AI spread discovery
+  const [{ data: catData, run }, featuredQRes, ...sectorRankings] = await Promise.all([
     fetchAllCategoriesKo(),
+    fetchQuestionResults("electric-cars-offer-value-money-ko").catch(() => null),
     fetchCategoryRankings("services-telecom", 15).catch(() => null),
     fetchCategoryRankings("services-financial", 15).catch(() => null),
     fetchCategoryRankings("products-vehicles", 15).catch(() => null),
@@ -142,7 +158,6 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     fetchCategoryRankings("products-beauty-devices", 15).catch(() => null),
   ]);
 
-  // Build entity lookup from live /categories response
   const entityHits = new Map<
     string,
     { id: string; slug: string; name: string; score: number; rank: number; catKey: string; catKo: string }[]
@@ -165,7 +180,6 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     });
   }
 
-  // Build previous_rank delta lookup from live /categories/{key}/rankings
   const prevRankById = new Map<string, { rank: number; prev: number | null; score: number; catKey: string; catKo: string }>();
   for (const sr of sectorRankings) {
     if (!sr?.data?.rankings) continue;
@@ -178,8 +192,19 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     }
   }
 
-  // 2. Fetch ALL 44 tickers + KOSPI (^KS11) + NASDAQ (^IXIC) LIVE in parallel
-  const allTickers = [...STOCK_UNIVERSE.map((u) => u.ticker), "^KS11", "^IXIC"];
+  // Collect extra tickers mentioned in the featured question (e.g., TSLA, 1211.HK) so we fetch once in one batch
+  const extraQuestionTickers = new Set<string>();
+  if (featuredQRes?.data?.responses) {
+    for (const resp of featuredQRes.data.responses) {
+      for (const ent of resp.entities ?? []) {
+        const listed = findMappingByEntityName(ent.name);
+        if (listed) extraQuestionTickers.add(listed.ticker);
+      }
+    }
+  }
+
+  // 2. Fetch ALL 44 universe tickers + extra question tickers + KOSPI + NASDAQ in parallel
+  const allTickers = [...STOCK_UNIVERSE.map((u) => u.ticker), ...Array.from(extraQuestionTickers), "^KS11", "^IXIC"];
   const quotes = await fetchMarketBatch(allTickers);
   const kospi = quotes["^KS11"];
   const nasdaq = quotes["^IXIC"];
@@ -188,14 +213,12 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
   let degradedQuotes = 0;
 
   for (const mapping of STOCK_UNIVERSE) {
-    // Collect all live category hits across this company's GenRank brand names
     const matches: { id: string; slug: string; name: string; score: number; rank: number; catKey: string; catKo: string }[] = [];
     for (const gName of mapping.genrankNames) {
       const found = entityHits.get(gName.trim().toLowerCase());
       if (found) matches.push(...found);
     }
 
-    // Also check if primaryEntityId appeared in any sectorRanking call
     const rankMatch = prevRankById.get(mapping.primaryEntityId);
     matches.sort((a, b) => b.score - a.score);
     const best = matches[0];
@@ -231,7 +254,6 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
       alpha3m
     );
 
-    // Count unique categories matched
     const uniqueCats = new Set(matches.map((m) => m.catKey));
 
     stocks.push({
@@ -269,19 +291,24 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     });
   }
 
-  // Sort default by divergenceScore descending
   stocks.sort((a, b) => b.divergenceScore - a.divergenceScore);
 
-  // Compute live aggregate statistical discoveries across all tracked stocks
   const validKr = stocks.filter((s) => (s.market === "KRX" || s.market === "KOSDAQ") && s.quote.ok);
+  const validGlobal = stocks.filter((s) => (s.market === "US" || s.market === "GLOBAL") && s.quote.ok);
   const krTopAvg3m = validKr.length
     ? Number((validKr.reduce((acc, s) => acc + s.quote.ret3m, 0) / validKr.length).toFixed(2))
     : 0;
   const krTopAvg1m = validKr.length
     ? Number((validKr.reduce((acc, s) => acc + s.quote.ret1m, 0) / validKr.length).toFixed(2))
     : 0;
+  const globalAvg3m = validGlobal.length
+    ? Number((validGlobal.reduce((acc, s) => acc + s.quote.ret3m, 0) / validGlobal.length).toFixed(2))
+    : 0;
   const krAlpha3m = kospi?.ok ? Number((krTopAvg3m - kospi.ret3m).toFixed(2)) : 0;
   const krOutperformCount = validKr.filter((s) => s.alpha3m > 0).length;
+
+  const rank1Stocks = stocks.filter((s) => s.categoryRank <= 2 && s.quote.ok);
+  const rank1NegativeCount = rank1Stocks.filter((s) => s.quote.ret3m < 0).length;
 
   const mindshareLeadList = stocks.filter((s) => s.quadrant === "mindshare-lead" && s.quote.ok);
   const dualStrengthList = stocks
@@ -289,24 +316,70 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     .sort((a, b) => b.alpha3m - a.alpha3m);
   const top1mMover = [...stocks].filter((s) => s.quote.ok).sort((a, b) => b.quote.ret1m - a.quote.ret1m)[0] ?? null;
 
+  // Compute non-obvious cross-AI portfolio spread for the featured consumer question
+  let questionSpread: QuestionSpreadFinding | null = null;
+  if (featuredQRes?.data) {
+    const qd = featuredQRes.data;
+    const modelMap = new Map(qd.models.map((m) => [m.model_id, m.name]));
+    const modelScores: { name: string; avg3m: number }[] = [];
+    for (const resp of qd.responses ?? []) {
+      const seen = new Set<string>();
+      const rets: number[] = [];
+      for (const ent of resp.entities ?? []) {
+        const listed = findMappingByEntityName(ent.name);
+        if (listed && !seen.has(listed.ticker)) {
+          const q = quotes[listed.ticker];
+          if (q?.ok) {
+            seen.add(listed.ticker);
+            rets.push(q.ret3m);
+          }
+        }
+      }
+      if (rets.length > 0) {
+        const avg = Number((rets.reduce((a, b) => a + b, 0) / rets.length).toFixed(2));
+        modelScores.push({ name: modelMap.get(resp.model_id) ?? resp.model_id, avg3m: avg });
+      }
+    }
+    if (modelScores.length >= 2) {
+      modelScores.sort((a, b) => b.avg3m - a.avg3m);
+      const best = modelScores[0];
+      const worst = modelScores[modelScores.length - 1];
+      questionSpread = {
+        slug: qd.question.slug,
+        text: qd.question.text,
+        genrankQuestionUrl: genrankQuestionUrl(qd.question.slug),
+        bestModel: best.name,
+        bestRet3m: best.avg3m,
+        worstModel: worst.name,
+        worstRet3m: worst.avg3m,
+        spreadPct: Number((best.avg3m - worst.avg3m).toFixed(2)),
+        modelCount: modelScores.length,
+      };
+    }
+  }
+
   const discovery: AggregateDiscovery = {
     totalTracked: stocks.length,
     krCount: validKr.length,
-    globalCount: stocks.filter((s) => s.market === "US" || s.market === "GLOBAL").length,
+    globalCount: validGlobal.length,
     kospi1m: kospi?.ret1m ?? 0,
     kospi3m: kospi?.ret3m ?? 0,
     kospi6m: kospi?.ret6m ?? 0,
     nasdaq3m: nasdaq?.ret3m ?? 0,
     krTopAvg3m,
     krTopAvg1m,
+    globalAvg3m,
     krAlpha3m,
     krOutperformCount,
+    rank1TotalCount: rank1Stocks.length,
+    rank1NegativeCount,
     mindshareLeadCount: mindshareLeadList.length,
     dualStrengthCount: dualStrengthList.length,
     topDivergence: mindshareLeadList[0] ?? stocks[0] ?? null,
     topDualStrength: dualStrengthList[0] ?? null,
     top1mMover,
     rankRisersCount: stocks.filter((s) => (s.rankDelta ?? 0) > 0).length,
+    questionSpread,
   };
 
   return {
@@ -321,6 +394,20 @@ export async function getHomeSnapshot(): Promise<HomeSnapshot> {
     featuredCategories: FEATURED_CATEGORIES,
     featuredQuestions: FEATURED_QUESTIONS,
   };
+}
+
+/**
+ * Persistent Next.js Data Cache (15-min revalidation) on top of run_id-keyed weekly memory cache.
+ * Eliminates Vercel serverless cold-start latency so `/` renders immediately with full live HTML.
+ */
+const getCachedHomeSnapshot = unstable_cache(
+  async () => computeHomeSnapshot(),
+  ["chegamju-home-snapshot-v2"],
+  { revalidate: 900 }
+);
+
+export async function getHomeSnapshot(): Promise<HomeSnapshot> {
+  return getCachedHomeSnapshot();
 }
 
 export async function getBrandDetail(routeSlug: string) {
@@ -340,7 +427,6 @@ export async function getBrandDetail(routeSlug: string) {
   const alpha3m = quote.ok && benchmark.ok ? Number((quote.ret3m - benchmark.ret3m).toFixed(2)) : 0;
   const alpha1m = quote.ok && benchmark.ok ? Number((quote.ret1m - benchmark.ret1m).toFixed(2)) : 0;
 
-  // Cross-match co-mentioned rivals that are also publicly traded!
   const listedCoMentions = (overview.co_mentions ?? [])
     .map((cm) => ({
       ...cm,
@@ -369,6 +455,7 @@ export async function getBrandDetail(routeSlug: string) {
       quote: c.listed ? rivalQuotes[c.listed.ticker] ?? null : null,
     })),
     genrankEntityUrl: genrankEntityUrl(overview.entity.slug || mapping.primaryEntitySlug),
+    genrankCategoryUrl: genrankCategoryUrl(overview.categories?.[0]?.key || mapping.primaryCategoryKey),
     naverUrl: naverFinanceUrl(mapping.krxCode),
     yahooUrl: yahooFinanceUrl(mapping.ticker),
     dartUrl: mapping.krxCode ? dartSearchUrl(mapping.companyKo) : null,
@@ -449,7 +536,6 @@ export async function getQuestionDetail(questionSlug: string) {
     fetchMarketQuote("^IXIC"),
   ]);
 
-  // Collect all unique listed companies mentioned across the 6 AI responses
   const mentionedTickers = new Set<string>();
   const modelMap = new Map(qData.models.map((m) => [m.model_id, m]));
 
@@ -473,7 +559,6 @@ export async function getQuestionDetail(questionSlug: string) {
 
   const quotes = mentionedTickers.size ? await fetchMarketBatch(Array.from(mentionedTickers)) : {};
 
-  // Compute per-AI portfolio 3-month return if someone bought that AI's mentioned listed stocks!
   const modelPortfolios = responsesWithListed.map((r) => {
     const seen = new Set<string>();
     const picked: { companyKo: string; routeSlug: string; ticker: string; ret3m: number; ret1m: number }[] = [];

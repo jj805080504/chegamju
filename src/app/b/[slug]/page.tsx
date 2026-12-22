@@ -2,14 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getBrandDetail } from "@/lib/service";
-import { findMappingByRouteSlug } from "@/lib/universe";
+import { buildBrandMetadata } from "@/lib/seo";
 import { genrankCategoryUrl, genrankQuestionUrl } from "@/lib/genrank";
 import { formatPrice } from "@/lib/market";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { ActionCopyButton } from "@/components/ActionCopyButton";
 import { MiniSparkline } from "@/components/Sparkline";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 900;
 
 export async function generateMetadata({
   params,
@@ -17,24 +17,21 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const mapping = findMappingByRouteSlug(slug);
-  if (!mapping) return { title: "종목을 찾을 수 없습니다" };
-
-  const title = `${mapping.companyKo} (${mapping.ticker}) — AI 체감 순위 × 실주가 대조`;
-  const description = `${mapping.companyKo}(${mapping.brandRelation})의 GenRank.com 주간 추천 순위, 4주 추이, 근거 질문과 최근 주가 수익률을 대조합니다.`;
-  const ogUrl = `/api/og?kicker=${encodeURIComponent(`${mapping.sectorKo} · ${mapping.ticker}`)}&title=${encodeURIComponent(
-    mapping.companyKo
-  )}&sub=${encodeURIComponent(mapping.brandRelation)}&statLabel=${encodeURIComponent("GenRank × 실주가")}&statValue=${encodeURIComponent(mapping.market)}`;
-
-  return {
-    title,
-    description,
-    openGraph: {
-      title,
-      description,
-      images: [{ url: ogUrl, width: 1200, height: 630 }],
-    },
-  };
+  const detail = await getBrandDetail(slug).catch(() => null);
+  const topCat = detail?.overview.categories?.[0];
+  return buildBrandMetadata(
+    slug,
+    detail
+      ? {
+          ret3m: detail.quote.ok ? detail.quote.ret3m : undefined,
+          alpha3m: detail.quote.ok ? detail.alpha3m : undefined,
+          benchmarkName: detail.benchmarkName,
+          topCategoryKo: topCat?.name_ko || topCat?.name_en,
+          topRank: topCat?.rank,
+          weekLabel: detail.weekLabel,
+        }
+      : undefined
+  );
 }
 
 export default async function BrandDetailPage({
@@ -258,7 +255,7 @@ export default async function BrandDetailPage({
                         <td className="right num">{c.score.toFixed(1)}</td>
                         <td className="right">
                           <a href={genrankCategoryUrl(c.key)} target="_blank" rel="noopener noreferrer" className="ext-link">
-                            GenRank ↗
+                            GenRank 카테고리 ↗
                           </a>
                         </td>
                       </tr>
@@ -291,7 +288,7 @@ export default async function BrandDetailPage({
                         </div>
                       </div>
                       <a href={genrankQuestionUrl(q.slug)} target="_blank" rel="noopener noreferrer" className="ext-link">
-                        원문 ↗
+                        GenRank 질문 ↗
                       </a>
                     </li>
                   ))}

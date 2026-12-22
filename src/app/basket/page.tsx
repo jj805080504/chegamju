@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getHomeSnapshot } from "@/lib/service";
+import { buildBasketMetadata } from "@/lib/seo";
 import { formatPrice } from "@/lib/market";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { EquityCurveChart } from "@/components/Sparkline";
@@ -14,19 +15,39 @@ export async function generateMetadata({
   searchParams: Promise<{ tickers?: string; budget?: string; period?: string }>;
 }): Promise<Metadata> {
   const sp = await searchParams;
-  const count = sp.tickers ? sp.tickers.split(",").filter(Boolean).length : 5;
-  const budgetMan = Math.round((Number(sp.budget) || 5_000_000) / 10000);
-  const title = `내 체감주 바스켓 (${count}종목 · ${budgetMan.toLocaleString("ko-KR")}만 원 백테스트)`;
-  const description = `GenRank.com AI 추천 소비재 브랜드 ${count}종목 모의 바스켓의 실제 주가 수익률과 코스피 대비 초과수익을 검증한 리포트입니다.`;
-  const ogUrl = `/api/og?kicker=${encodeURIComponent("CHEGAMJU PORTFOLIO BACKTEST")}&title=${encodeURIComponent(
-    `내 체감주 바스켓 ${count}종목`
-  )}&sub=${encodeURIComponent(`모의 투자금 ${budgetMan.toLocaleString("ko-KR")}만 원 · GenRank 추천 순위 × 실제 주가 대조`)}`;
+  const budget = Math.max(100_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
+  const period: "1m" | "3m" | "6m" = sp.period === "1m" || sp.period === "6m" ? sp.period : "3m";
 
-  return {
-    title,
-    description,
-    openGraph: { title, description, images: [{ url: ogUrl, width: 1200, height: 630 }] },
-  };
+  const snapshot = await getHomeSnapshot().catch(() => null);
+  if (!snapshot) {
+    return buildBasketMetadata({ tickers: sp.tickers, budget, period });
+  }
+
+  const req = sp.tickers ? sp.tickers.split(",").map((t) => t.trim().toUpperCase()).filter(Boolean) : [];
+  let picked = req
+    .map((tk) => snapshot.stocks.find((s) => s.ticker.toUpperCase() === tk))
+    .filter((s): s is (typeof snapshot.stocks)[number] => Boolean(s));
+  if (picked.length === 0) {
+    picked = snapshot.stocks.filter((s) => s.quadrant === "mindshare-lead" && s.quote.ok).slice(0, 5);
+  }
+  const getRet = (s: (typeof snapshot.stocks)[number]) =>
+    period === "1m" ? s.quote.ret1m : period === "6m" ? s.quote.ret6m : s.quote.ret3m;
+  const valid = picked.filter((s) => s.quote.ok);
+  const avgRet = valid.length ? Number((valid.reduce((a, s) => a + getRet(s), 0) / valid.length).toFixed(2)) : 0;
+  const benchRet = period === "1m" ? snapshot.kospi.ret1m : period === "6m" ? snapshot.kospi.ret6m : snapshot.kospi.ret3m;
+  const alpha = Number((avgRet - benchRet).toFixed(2));
+  const finalValue = Math.round(budget * (1 + avgRet / 100));
+
+  return buildBasketMetadata({
+    tickers: sp.tickers,
+    budget,
+    period,
+    names: picked.map((s) => s.companyKo),
+    avgRet,
+    alpha,
+    finalValue,
+    weekLabel: snapshot.weekLabel,
+  });
 }
 
 export default async function BasketPage({
@@ -196,12 +217,12 @@ export default async function BasketPage({
               </div>
             </div>
             <div className="lead-side-block">
-              <div className="eyebrow">종목 변경</div>
+              <div className="eyebrow">영수증 품목 변경</div>
               <p className="lead-caption" style={{ fontSize: 13, marginBottom: 10 }}>
-                1면 대조표에서 원하는 소비재·플랫폼 종목을 자유롭게 추가·제외한 뒤 새 공유 링크를 만들 수 있습니다.
+                1면 체감주 영수증 발급기에서 쓰는 브랜드를 자유롭게 추가·제외한 뒤 새 공유 카드와 PNG를 받을 수 있습니다.
               </p>
-              <Link href="/#simulator" className="btn-secondary">
-                ← 1면 대조표에서 종목 수정하기
+              <Link href="/#receipt-studio" className="btn-secondary">
+                ← 1면 영수증 발급기에서 수정하기
               </Link>
             </div>
           </div>
@@ -240,9 +261,12 @@ export default async function BasketPage({
                         <Link href={`/c/${s.primaryCategoryKey}`} className="inline-link" style={{ fontSize: 12.5 }}>
                           {s.primaryCategoryKo} #{s.categoryRank}
                         </Link>
-                        <div>
+                        <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
                           <a href={s.genrankEntityUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
-                            GenRank 원문 ↗
+                            GenRank 브랜드 ↗
+                          </a>
+                          <a href={s.genrankCategoryUrl} target="_blank" rel="noopener noreferrer" className="ext-link">
+                            GenRank 카테고리 ↗
                           </a>
                         </div>
                       </td>
