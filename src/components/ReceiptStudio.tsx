@@ -600,17 +600,16 @@ export function ReceiptStudio({
                   </strong>
                 </div>
                 <div className="receipt-subrow">
-                  <span>같은 기간 코스피(^KS11)</span>
-                  <span className="num">
+                  <span>코스피(^KS11)</span>
+                  <span className="num" style={{ whiteSpace: "nowrap" }}>
                     {receipt.benchRet >= 0 ? "+" : ""}
-                    {receipt.benchRet}% ({selectedStocks.length}종목{" "}
-                    {weightMode === "genrank" ? "AI점수 비례" : "균등"})
+                    {receipt.benchRet}% ({weightMode === "genrank" ? "AI점수 비례" : "균등"})
                   </span>
                 </div>
                 {weightMode === "genrank" && (
                   <div className="receipt-subrow" style={{ fontSize: 11.5 }}>
-                    <span>GenRank 점수 비례 vs 균등 차이</span>
-                    <strong className={`num ${receipt.weightSpread >= 0 ? "pos" : "neg"}`}>
+                    <span>AI점수 비례 vs 균등</span>
+                    <strong className={`num ${receipt.weightSpread >= 0 ? "pos" : "neg"}`} style={{ whiteSpace: "nowrap" }}>
                       {receipt.weightSpread >= 0 ? "+" : ""}
                       {receipt.weightSpread}%p (균등 {receipt.equalRet >= 0 ? "+" : ""}
                       {receipt.equalRet}%)
