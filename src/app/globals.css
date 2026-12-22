@@ -1,125 +1,28 @@
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700;900&display=swap");
 
-/* Explicit CSS cascade layers so design tokens + mobile 375px responsive rules
-   live right at the top of globals.css while always overriding desktop layout. */
-@layer base, components, mobile;
+*, *::before, *::after { box-sizing: border-box; }
 
-/* ==========================================================================
-   1. BESPOKE DESIGN TOKENS — Financial Newsprint × Korean Thermal Receipt
-   Zero gradients, zero emoji icons, zero glassmorphism, zero KPI box grids.
-   ========================================================================== */
-@layer base {
-  :root {
-    --paper: #f7f3eb;
-    --paper-bright: #fffdf8;
-    --paper-band: #eee7d8;
-    --paper-hover: #f1eadb;
-    --ink: #141311;
-    --ink-secondary: #49453e;
-    --ink-muted: #767064;
-    --rule: #dcd4c3;
-    --rule-strong: #1c1a17;
-    --pine: #135d43;
-    --pine-soft: #e3efe9;
-    --vermilion: #b8332a;
-    --vermilion-soft: #f7e4e2;
-    --ochre: #8c5e14;
-    --ochre-soft: #f4ebd4;
-    --font-serif: "Noto Serif KR", Georgia, "Times New Roman", serif;
-    --font-sans: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --container-max: 1180px;
-    --tap-min: 44px;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; }
-
-  html, body {
-    margin: 0;
-    padding: 0;
-    background-color: var(--paper);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 15px;
-    line-height: 1.58;
-    min-height: 100vh;
-    overflow-x: clip;
-    max-width: 100%;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  a { color: inherit; text-decoration: none; }
-  button, input, select { font-family: inherit; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.58;
+  min-height: 100vh;
+  overflow-x: clip;
+  max-width: 100%;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ==========================================================================
-   2. MOBILE-FIRST RESPONSIVE RULES (375px / 720px / 980px)
-   Verified 0px horizontal overflow (scrollWidth 360 <= 375 on 375x812).
-   ========================================================================== */
-@layer mobile {
-  .mobile-cards { display: none; }
-
-  @media (max-width: 980px) {
-    .receipt-studio, .detail-grid, .broadsheet-lead, .findings-strip, .two-col-dir, .footer-grid {
-      grid-template-columns: 1fr;
-    }
-    .lead-main { border-right: none; border-bottom: 1px solid var(--rule); }
-    .receipt-column { position: static; }
-    .finding-col { border-right: none; border-bottom: 1px solid var(--rule); padding: 18px 0; }
-    .finding-col:last-child { border-bottom: none; }
-  }
-
-  @media (max-width: 720px) {
-    .container { padding: 0 14px; }
-    .masthead-top { font-size: 11px; padding: 8px 0; gap: 4px 10px; }
-    .masthead-right-note, .masthead-dot { display: none; }
-    .masthead-main { padding: 12px 0 10px; gap: 8px 16px; }
-    .brand-title { font-size: 23px; }
-    .brand-en { font-size: 10px; }
-    .nav-links { width: 100%; gap: 2px 12px; font-size: 12.5px; border-top: 1px solid var(--rule); padding-top: 6px; }
-    .nav-link { padding: 5px 0; }
-    .editorial-hero { padding: 16px 0 14px; }
-    .hero-headline { font-size: 24px; line-height: 1.24; }
-    .hero-deck { font-size: 13.5px; margin-top: 6px; }
-    .brand-ticket-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-    .brand-ticket { min-height: 48px; padding: 8px 9px; }
-    .ticket-brand { font-size: 13px; }
-    .ticket-meta { font-size: 11px; }
-    .preset-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    .preset-btn { min-height: 38px; font-size: 12px; }
-    .studio-controls { flex-direction: column; align-items: stretch; gap: 8px; }
-    .receipt-body { padding: 18px 15px 16px; }
-    .receipt-total-val { font-size: 28px; }
-    .receipt-stamp { font-size: 11px; padding: 3px 8px; }
-    .receipt-grade-bar { flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; }
-    .receipt-item-top { flex-wrap: wrap; gap: 4px; }
-    .desktop-table { display: none; }
-    .mobile-cards { display: flex; flex-direction: column; gap: 10px; }
-    .mobile-stock-card { background: var(--paper-bright); border: 1px solid var(--rule); padding: 13px; }
-    .mobile-stock-card[data-selected="true"] { border-color: var(--pine); background: #edf4ef; }
-    .mobile-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
-    .mobile-card-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 9px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 8px 0; font-size: 12px; }
-    .mobile-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; font-size: 12px; }
-    .controls-bar { padding: 12px; }
-    .select-input { flex: 1 1 130px; min-width: 0; }
-    .paper-panel, .picker-panel, .dir-box { padding: 14px; }
-    .detail-title { font-size: 25px; }
-    .detail-actions { width: 100%; flex-direction: column; align-items: stretch; }
-    .detail-actions > a, .detail-actions > div, .detail-actions button { width: 100% !important; }
-  }
-
-  @media (max-width: 400px) {
-    .receipt-total-val { font-size: 25px; }
-    .receipt-item-top .ticker-tag { display: none; }
-    .brand-ticket-grid { gap: 6px; }
-  }
-}
+a { color: inherit; text-decoration: none; }
+button, input, select { font-family: inherit; }
 
 /* ==========================================================================
-   3. EDITORIAL BROADSHEET & THERMAL RECEIPT COMPONENTS
+   EDITORIAL BROADSHEET & THERMAL RECEIPT COMPONENTS
    ========================================================================== */
-@layer components {
-  .receipt-studio > *, .detail-grid > *, .findings-strip > *, .two-col-dir > *, .footer-grid > * { min-width: 0; }
+.receipt-studio > *, .detail-grid > *, .findings-strip > *, .two-col-dir > *, .footer-grid > * { min-width: 0; }
   .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .pos { color: var(--pine); }
   .neg { color: var(--vermilion); }
@@ -285,4 +188,3 @@
 
   .site-footer { margin-top: 40px; border-top: 3px double var(--rule-strong); background: var(--paper-bright); padding: 24px 0 34px; font-size: 13px; color: var(--ink-secondary); }
   .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; }
-}

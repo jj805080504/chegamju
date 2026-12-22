@@ -260,11 +260,26 @@ async function cachedByRun<T>(pathWithQuery: string): Promise<{ data: T; run: Ge
 
   const fresh = await rawFetch<T>(pathWithQuery);
   store.set(cacheKey, { value: fresh, storedAt: Date.now(), runKey: run.id });
+  store.set(`lastGood:${pathWithQuery}`, { value: fresh, storedAt: Date.now(), runKey: run.id });
   return { data: fresh, run, fromCache: false };
 }
 
+/** Graceful stale-snapshot fallback if upstream GenRank API returns 429/5xx */
+export async function cachedByRunWithFallback<T>(pathWithQuery: string): Promise<{ data: T; run: GenRankRun; fromCache: boolean; staleFallback?: boolean }> {
+  try {
+    return await cachedByRun<T>(pathWithQuery);
+  } catch (err) {
+    const fallback = globalCache.__genrankData?.get(`lastGood:${pathWithQuery}`) as CacheEntry<T> | undefined;
+    const lastRun = globalCache.__genrankRun?.run;
+    if (fallback && lastRun) {
+      return { data: fallback.value, run: lastRun, fromCache: true, staleFallback: true };
+    }
+    throw err;
+  }
+}
+
 export async function fetchAllCategoriesKo() {
-  return cachedByRun<{ meta: { week_start?: string }; total: number; categories: GenRankCategoryItem[] }>(
+  return cachedByRunWithFallback<{ meta: { week_start?: string }; total: number; categories: GenRankCategoryItem[] }>(
     "/categories?language=ko"
   );
 }
@@ -333,4 +348,22 @@ export function formatWeekLabel(weekStart?: string | null): string {
   const [y, m, d] = parts;
   const weekOfMonth = Math.ceil(d / 7);
   return `${y}년 ${m}월 ${weekOfMonth}주차 (${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")} 측정)`;
+}
+
+/** Next Sunday measurement countdown from GenRank weekly run week_start (+7 days) */
+export function formatNextRunCountdown(weekStart?: string | null): string {
+  if (!weekStart) return "매주 일요일 새 측정 갱신";
+  const parts = weekStart.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return "매주 일요일 새 측정 갱신";
+  const startUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  const nextUtc = startUtc + 7 * 86400_000;
+  const nextDt = new Date(nextUtc);
+  const nextStr = `${nextDt.getUTCFullYear()}-${String(nextDt.getUTCMonth() + 1).padStart(2, "0")}-${String(
+    nextDt.getUTCDate()
+  ).padStart(2, "0")}`;
+  // Compute KST calendar day diff cleanly
+  const nowKst = new Date(Date.now() + 9 * 3600_000);
+  const todayUtc = Date.UTC(nowKst.getUTCFullYear(), nowKst.getUTCMonth(), nowKst.getUTCDate());
+  const diffDays = Math.max(0, Math.round((nextUtc - todayUtc) / 86400_000));
+  return diffDays === 0 ? `다음 새 측정 ${nextStr} (오늘 갱신)` : `다음 새 측정 ${nextStr}까지 D-${diffDays}`;
 }

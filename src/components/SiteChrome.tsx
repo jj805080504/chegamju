@@ -2,10 +2,11 @@ import Link from "next/link";
 
 interface HeaderProps {
   weekLabel: string;
+  nextRunLabel?: string;
   activeNav?: "home" | "categories" | "questions" | "basket" | "methodology";
 }
 
-export function SiteHeader({ weekLabel, activeNav = "home" }: HeaderProps) {
+export function SiteHeader({ weekLabel, nextRunLabel, activeNav = "home" }: HeaderProps) {
   return (
     <header className="masthead">
       <div className="container">
@@ -28,7 +29,9 @@ export function SiteHeader({ weekLabel, activeNav = "home" }: HeaderProps) {
             </span>
           </div>
           <div className="masthead-meta masthead-right-note">
-            <span>소비재 AI 추천 순위 × 국내·해외 상장사 실주가 대조</span>
+            <span className="num" style={{ fontWeight: 700, color: "var(--pine)" }}>
+              {nextRunLabel || "매주 일요일 새 측정 자동 갱신"}
+            </span>
           </div>
         </div>
 

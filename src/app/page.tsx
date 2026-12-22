@@ -1,11 +1,15 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getHomeSnapshot } from "@/lib/service";
-import { genrankCategoryUrl, genrankQuestionUrl, GenRankApiError } from "@/lib/genrank";
+import {
+  formatNextRunCountdown,
+  genrankCategoryUrl,
+  genrankQuestionUrl,
+  GenRankApiError,
+} from "@/lib/genrank";
 import { buildHomeMetadata, SITE_URL } from "@/lib/seo";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { ReceiptStudio } from "@/components/ReceiptStudio";
-import { ApiErrorBanner, EmptyStateBox, SlowResponseBanner } from "@/components/StatusStates";
 
 // Pure Edge ISR (15-min revalidation) on top of run_id weekly cache:
 // delivers full populated HTML in <100ms with ZERO cold-start loading state!
@@ -38,7 +42,22 @@ export default async function HomePage() {
       <>
         <SiteHeader weekLabel="연결 오류" activeNav="home" />
         <main className="container" style={{ paddingTop: 28, paddingBottom: 48 }}>
-          <ApiErrorBanner title="실시간 데이터를 불러오지 못했습니다." detail={msg} />
+          <div className="status-banner" data-tone="error" role="alert">
+            <div>
+              <strong>GenRank.com API 또는 시세 서버 응답을 불러오지 못했습니다.</strong>
+              <p style={{ margin: "4px 0 0", color: "var(--ink-secondary)" }}>
+                {msg} (일시적 한도 초과 HTTP 429 또는 네트워크 지연일 수 있습니다.)
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Link href="/" className="btn-primary" style={{ width: "auto", padding: "0 18px" }}>
+                다시 시도
+              </Link>
+              <Link href="/methodology" className="btn-secondary" style={{ width: "auto", padding: "0 16px" }}>
+                주간 캐시 상태
+              </Link>
+            </div>
+          </div>
         </main>
         <SiteFooter weekLabel="연결 오류" />
       </>
@@ -46,6 +65,7 @@ export default async function HomePage() {
   }
 
   const { discovery, weekLabel, run, stocks, kospi, degradedQuotes, featuredCategories, featuredQuestions } = snapshot;
+  const nextRunLabel = formatNextRunCountdown(run.week_start);
   const negRatioPct = Math.round((discovery.rank1NegativeCount / Math.max(1, discovery.rank1TotalCount)) * 100);
 
   const jsonLd = {
@@ -188,7 +208,7 @@ export default async function HomePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <SiteHeader weekLabel={weekLabel} activeNav="home" />
+      <SiteHeader weekLabel={weekLabel} nextRunLabel={nextRunLabel} activeNav="home" />
 
       <main className="container">
         <section className="editorial-hero">
@@ -221,22 +241,30 @@ export default async function HomePage() {
         </section>
 
         {degradedQuotes > 0 && (
-          <SlowResponseBanner
-            message={`일부 종목(${degradedQuotes}건)의 외부 시세 응답이 지연되었습니다. 나머지 ${stocks.length - degradedQuotes}개 종목과 GenRank 추천 순위는 정상 표시됩니다.`}
-          />
+          <div className="status-banner" data-tone="slow" role="status">
+            <span>
+              <strong>응답 지연 안내:</strong> 일부 종목({degradedQuotes}건)의 외부 시세 응답이 지연되어 주간 캐시
+              기준 나머지 {stocks.length - degradedQuotes}개 종목과 GenRank 추천 순위를 우선 표시합니다.
+            </span>
+          </div>
         )}
 
         {stocks.length === 0 ? (
-          <EmptyStateBox
-            title="표시할 주간 상장 브랜드 데이터가 비어 있습니다"
-            description="이번 주 GenRank 주간 측정 데이터를 불러오는 중이거나 조건에 맞는 종목이 없습니다."
-            showReloadLink
-          />
+          <div className="empty-box" role="status">
+            <h2 className="empty-title">조건에 맞는 상장 브랜드 데이터가 비어 있습니다</h2>
+            <p className="empty-desc">
+              이번 주 GenRank 주간 측정 데이터를 불러오는 중이거나 표시할 종목이 없습니다.
+            </p>
+            <Link href="/methodology" className="btn-primary" style={{ width: "auto", padding: "0 18px" }}>
+              주간 캐시 및 연결 상태 확인
+            </Link>
+          </div>
         ) : (
           <ReceiptStudio
             stocks={stocks}
             kospi={kospi}
             weekLabel={weekLabel}
+            nextRunLabel={nextRunLabel}
             runId={run.id}
             findingsSlot={findingsSection}
           />

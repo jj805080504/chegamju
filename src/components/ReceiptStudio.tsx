@@ -68,12 +68,14 @@ export function ReceiptStudio({
   stocks,
   kospi,
   weekLabel,
+  nextRunLabel,
   runId,
   findingsSlot,
 }: {
   stocks: ChegamStockRow[];
   kospi: MarketQuote;
   weekLabel: string;
+  nextRunLabel?: string;
   runId: string;
   findingsSlot?: React.ReactNode;
 }) {
@@ -506,6 +508,11 @@ export function ReceiptStudio({
                     </a>
                   </span>
                 </div>
+                {nextRunLabel && (
+                  <div className="num" style={{ marginTop: 4, fontSize: 11, fontWeight: 600, color: "var(--pine)" }}>
+                    {nextRunLabel} · 내 영수증 자동 추적
+                  </div>
+                )}
               </div>
 
               <div className="receipt-verdict">
