@@ -172,7 +172,7 @@ function getApiKey(): string {
   return key;
 }
 
-async function rawFetch<T>(pathWithQuery: string): Promise<T> {
+async function rawFetch<T>(pathWithQuery: string, attempt = 0): Promise<T> {
   const key = getApiKey();
   const url = `${BASE_URL}${pathWithQuery}`;
   let res: Response;
@@ -187,6 +187,10 @@ async function rawFetch<T>(pathWithQuery: string): Promise<T> {
       cache: "no-store",
     });
   } catch (err) {
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+      return rawFetch<T>(pathWithQuery, attempt + 1);
+    }
     const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     throw new GenRankApiError(
       isTimeout
@@ -199,6 +203,13 @@ async function rawFetch<T>(pathWithQuery: string): Promise<T> {
 
   if (!res.ok) {
     const retryAfter = res.headers.get("Retry-After") ?? undefined;
+    // Automatically retry transient HTTP 429 / 5xx bursts with bounded backoff
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+      const retrySec = retryAfter ? Number(retryAfter) : NaN;
+      const delayMs = Number.isFinite(retrySec) && retrySec > 0 && retrySec <= 8 ? retrySec * 1000 : 1600 * (attempt + 1);
+      await new Promise((r) => setTimeout(r, delayMs));
+      return rawFetch<T>(pathWithQuery, attempt + 1);
+    }
     if (res.status === 429) {
       throw new GenRankApiError(
         "GenRank.com API 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.",
@@ -225,7 +236,14 @@ export async function getLatestCompletedRun(): Promise<GenRankRun> {
     return cached.run;
   }
 
-  const data = await rawFetch<{ runs: GenRankRun[] }>("/runs?language=ko");
+  let data: { runs: GenRankRun[] };
+  try {
+    data = await rawFetch<{ runs: GenRankRun[] }>("/runs?language=ko");
+  } catch (err) {
+    // Graceful fallback to last completed run metadata on transient rate-limit
+    if (cached) return cached.run;
+    throw err;
+  }
   const latest =
     data.runs?.find((r) => r.status === "completed") ??
     data.runs?.[0] ?? {

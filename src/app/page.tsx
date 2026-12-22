@@ -5,15 +5,15 @@ import {
   formatNextRunCountdown,
   genrankCategoryUrl,
   genrankQuestionUrl,
-  GenRankApiError,
 } from "@/lib/genrank";
 import { buildHomeMetadata, SITE_URL } from "@/lib/seo";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { ReceiptStudio } from "@/components/ReceiptStudio";
 
-// Pure Edge ISR (15-min revalidation) on top of run_id weekly cache:
-// delivers full populated HTML in <100ms with ZERO cold-start loading state!
-export const revalidate = 900;
+// Edge ISR (1-hour revalidation) on top of run_id weekly cache:
+// If an upstream 429/5xx occurs during background revalidation, letting the error propagate to
+// Next.js ISR + src/app/error.tsx guarantees Edge CDN NEVER caches an error banner over valid HTML!
+export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const snapshot = await getHomeSnapshot().catch(() => null);
@@ -30,39 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  let snapshot;
-  try {
-    snapshot = await getHomeSnapshot();
-  } catch (err) {
-    const msg =
-      err instanceof GenRankApiError
-        ? err.message
-        : "데이터 서버와 통신하는 중 예상치 못한 오류가 발생했습니다.";
-    return (
-      <>
-        <SiteHeader weekLabel="연결 오류" activeNav="home" />
-        <main className="container" style={{ paddingTop: 28, paddingBottom: 48 }}>
-          <div className="status-banner" data-tone="error" role="alert">
-            <div>
-              <strong>GenRank.com API 또는 시세 서버 응답을 불러오지 못했습니다.</strong>
-              <p style={{ margin: "4px 0 0", color: "var(--ink-secondary)" }}>
-                {msg} (일시적 한도 초과 HTTP 429 또는 네트워크 지연일 수 있습니다.)
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Link href="/" className="btn-primary" style={{ width: "auto", padding: "0 18px" }}>
-                다시 시도
-              </Link>
-              <Link href="/methodology" className="btn-secondary" style={{ width: "auto", padding: "0 16px" }}>
-                주간 캐시 상태
-              </Link>
-            </div>
-          </div>
-        </main>
-        <SiteFooter weekLabel="연결 오류" />
-      </>
-    );
-  }
+  // Let genuine upstream failures propagate to Next.js ISR stale-while-revalidate & src/app/error.tsx
+  // so a transient HTTP 429 is NEVER baked into static/ISR cached HTML as HTTP 200!
+  const snapshot = await getHomeSnapshot();
 
   const { discovery, weekLabel, run, stocks, kospi, degradedQuotes, featuredCategories, featuredQuestions } = snapshot;
   const nextRunLabel = formatNextRunCountdown(run.week_start);

@@ -146,16 +146,14 @@ function classifyQuadrant(
 }
 
 async function computeHomeSnapshot(): Promise<HomeSnapshot> {
-  // 1. Live GenRank categories + 6 key sector rankings + 1 flagship question for cross-AI spread discovery
-  const [{ data: catData, run }, featuredQRes, ...sectorRankings] = await Promise.all([
-    fetchAllCategoriesKo(),
+  // 1. Lean GenRank fetch (only 3-5 calls, respecting per-minute rate limits!)
+  //    First fetch /runs + /categories (2 calls) to populate all 622 categories & 44 listed brands,
+  //    then gracefully enrich with 1 flagship question + 2 key sector rankings.
+  const { data: catData, run } = await fetchAllCategoriesKo();
+  const [featuredQRes, ...sectorRankings] = await Promise.all([
     fetchQuestionResults("electric-cars-offer-value-money-ko").catch(() => null),
-    fetchCategoryRankings("services-telecom", 15).catch(() => null),
-    fetchCategoryRankings("services-financial", 15).catch(() => null),
     fetchCategoryRankings("products-vehicles", 15).catch(() => null),
-    fetchCategoryRankings("products-home", 15).catch(() => null),
-    fetchCategoryRankings("products-food-instant", 15).catch(() => null),
-    fetchCategoryRankings("products-beauty-devices", 15).catch(() => null),
+    fetchCategoryRankings("services-telecom", 15).catch(() => null),
   ]);
 
   const entityHits = new Map<
@@ -397,13 +395,13 @@ async function computeHomeSnapshot(): Promise<HomeSnapshot> {
 }
 
 /**
- * Persistent Next.js Data Cache (15-min revalidation) on top of run_id-keyed weekly memory cache.
- * Eliminates Vercel serverless cold-start latency so `/` renders immediately with full live HTML.
+ * Persistent Next.js Data Cache (1-hour revalidation) on top of run_id-keyed weekly memory cache.
+ * Keeps GenRank API calls minimal (< 5 calls/hour) so burst 429 never occurs while weekly Sunday updates stay fresh.
  */
 const getCachedHomeSnapshot = unstable_cache(
   async () => computeHomeSnapshot(),
-  ["chegamju-home-snapshot-v2"],
-  { revalidate: 900 }
+  ["chegamju-home-snapshot-v8"],
+  { revalidate: 3600 }
 );
 
 export async function getHomeSnapshot(): Promise<HomeSnapshot> {
