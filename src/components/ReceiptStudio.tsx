@@ -8,6 +8,7 @@ import { EquityCurveChart } from "./Sparkline";
 import { ActionCopyButton } from "./ActionCopyButton";
 import { ApiErrorBanner, SlowResponseBanner } from "./StatusStates";
 import { StockCatalog } from "./StockCatalog";
+import { ReceiptScanner, type ScanCompletePayload } from "./ReceiptScanner";
 
 const STORAGE_KEY = "chegamju_receipt_v2";
 type MomentTab = "popular" | "tech" | "money" | "daily" | "style";
@@ -45,7 +46,7 @@ const LIFE_PRESETS: { id: string; label: string; slugs?: string[]; mode?: "diver
 function formatWon(n: number): string {
   const abs = Math.abs(Math.round(n));
   const sign = n < 0 ? "-" : "";
-  if (abs >= 10000) return `${sign}${Math.round(abs / 10000).toLocaleString("ko-KR")}만 원`;
+  if (abs >= 1_000_000) return `${sign}${Math.round(abs / 10000).toLocaleString("ko-KR")}만 원`;
   return `${sign}${abs.toLocaleString("ko-KR")}원`;
 }
 
@@ -89,11 +90,19 @@ export function ReceiptStudio({
   const [momentTab, setMomentTab] = useState<MomentTab>("popular");
   const [budget, setBudget] = useState<number>(5_000_000);
   const [period, setPeriod] = useState<"1m" | "3m" | "6m">("3m");
-  const [weightMode, setWeightMode] = useState<"genrank" | "equal">("genrank");
+  const [weightMode, setWeightMode] = useState<"scanned" | "genrank" | "equal">("genrank");
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(defaultSlugs);
+  const [scannedAmounts, setScannedAmounts] = useState<Record<string, number>>({});
+  const [scanMeta, setScanMeta] = useState<{
+    source: "ocr" | "sample-ocr" | "text";
+    totalKrw: number;
+    brandCount: number;
+    elapsedMs: number;
+  } | null>(null);
   const [restoredFromSaved, setRestoredFromSaved] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<{
     savedWeek: string;
+    savedBudget: number;
     savedFinalValue: number;
   } | null>(null);
   const [diagnosticState, setDiagnosticState] = useState<string | null>(null);
@@ -125,6 +134,7 @@ export function ReceiptStudio({
             if (typeof parsed.lastFinalValue === "number") {
               setSavedSnapshot({
                 savedWeek: parsed.updatedWeek || weekLabel,
+                savedBudget: typeof parsed.budget === "number" ? parsed.budget : 5_000_000,
                 savedFinalValue: parsed.lastFinalValue,
               });
             }
@@ -179,6 +189,17 @@ export function ReceiptStudio({
     [selectedSlugs, stocks]
   );
 
+  const companyNameBySlug = useMemo(
+    () => Object.fromEntries(stocks.map((s) => [s.routeSlug, s.companyKo])),
+    [stocks]
+  );
+  const tickerBySlug = useMemo(
+    () => Object.fromEntries(stocks.map((s) => [s.routeSlug, s.ticker])),
+    [stocks]
+  );
+
+  const hasScan = Boolean(scanMeta && Object.keys(scannedAmounts).length > 0);
+
   const receipt = useMemo(() => {
     const valid = selectedStocks.filter((s) => s.quote.ok);
     const benchRet = period === "1m" ? kospi.ret1m : period === "6m" ? kospi.ret6m : kospi.ret3m;
@@ -187,11 +208,16 @@ export function ReceiptStudio({
       return {
         avgRet: 0,
         equalRet: 0,
+        genrankRet: 0,
+        scannedRet: 0,
         weightSpread: 0,
+        genrankVsScannedSpread: 0,
+        genrankVsScannedWon: 0,
         finalValue: budget,
         pnl: 0,
         benchRet,
         alpha: 0,
+        alphaWon: 0,
         weightsBySlug,
         portCurve: [],
         benchCurve: [],
@@ -201,21 +227,41 @@ export function ReceiptStudio({
       };
     }
 
-    // Live GenRank API score-proportional weighting vs equal-weight baseline
+    // 3-way weighting: Actual scanned KRW spend vs Live GenRank API score vs Equal baseline
     const totalScore = valid.reduce((acc, s) => acc + Math.max(10, s.genrankScore), 0);
+    const totalScanned = valid.reduce((acc, s) => acc + (scannedAmounts[s.routeSlug] || 0), 0);
+    const effectiveMode = weightMode === "scanned" && totalScanned <= 0 ? "genrank" : weightMode;
+
     for (const s of valid) {
-      weightsBySlug[s.routeSlug] =
-        weightMode === "genrank" ? Math.max(10, s.genrankScore) / totalScore : 1 / valid.length;
+      if (effectiveMode === "scanned" && totalScanned > 0) {
+        weightsBySlug[s.routeSlug] = (scannedAmounts[s.routeSlug] || 0) / totalScanned;
+      } else if (effectiveMode === "genrank") {
+        weightsBySlug[s.routeSlug] = Math.max(10, s.genrankScore) / totalScore;
+      } else {
+        weightsBySlug[s.routeSlug] = 1 / valid.length;
+      }
     }
 
     const equalRet = Number((valid.reduce((acc, s) => acc + getRet(s), 0) / valid.length).toFixed(2));
+    const genrankRet = Number(
+      valid.reduce((acc, s) => acc + getRet(s) * (Math.max(10, s.genrankScore) / totalScore), 0).toFixed(2)
+    );
+    const scannedRet =
+      totalScanned > 0
+        ? Number(
+            valid.reduce((acc, s) => acc + getRet(s) * ((scannedAmounts[s.routeSlug] || 0) / totalScanned), 0).toFixed(2)
+          )
+        : equalRet;
     const avgRet = Number(
       valid.reduce((acc, s) => acc + getRet(s) * (weightsBySlug[s.routeSlug] ?? 0), 0).toFixed(2)
     );
     const weightSpread = Number((avgRet - equalRet).toFixed(2));
+    const genrankVsScannedSpread = Number((genrankRet - scannedRet).toFixed(2));
+    const genrankVsScannedWon = Math.round((budget * genrankVsScannedSpread) / 100);
     const finalValue = Math.round(budget * (1 + avgRet / 100));
     const pnl = finalValue - budget;
     const alpha = Number((avgRet - benchRet).toFixed(2));
+    const alphaWon = Math.round((budget * alpha) / 100);
     const alertStock =
       [...valid].sort((a, b) => b.divergenceScore - a.divergenceScore).find((s) => s.quadrant === "mindshare-lead") ??
       [...valid].sort((a, b) => b.divergenceScore - a.divergenceScore)[0] ??
@@ -248,11 +294,16 @@ export function ReceiptStudio({
     return {
       avgRet,
       equalRet,
+      genrankRet,
+      scannedRet,
       weightSpread,
+      genrankVsScannedSpread,
+      genrankVsScannedWon,
       finalValue,
       pnl,
       benchRet,
       alpha,
+      alphaWon,
       weightsBySlug,
       portCurve,
       benchCurve,
@@ -267,7 +318,7 @@ export function ReceiptStudio({
               ? "선행 발굴형 · 괴리 집중"
               : "시장 동행형 · 균형 영수증",
     };
-  }, [selectedStocks, budget, period, weightMode, kospi]);
+  }, [selectedStocks, budget, period, weightMode, kospi, scannedAmounts]);
 
   const boosterPick = useMemo(() => {
     if (selectedStocks.length >= 10) return null;
@@ -300,6 +351,38 @@ export function ReceiptStudio({
     }
   }, [selectedSlugs, budget, weekLabel, receipt.finalValue]);
 
+  function handleScanComplete(payload: ScanCompletePayload) {
+    const validSet = new Set(stocks.map((s) => s.routeSlug));
+    const matched = payload.result.items.filter((it) => validSet.has(it.routeSlug));
+    if (matched.length === 0) return;
+
+    const amountMap: Record<string, number> = {};
+    let totalKrw = 0;
+    for (const it of matched) {
+      amountMap[it.routeSlug] = it.amountKrw;
+      totalKrw += it.amountKrw;
+    }
+
+    setScannedAmounts(amountMap);
+    setSelectedSlugs(matched.map((it) => it.routeSlug));
+    setBudget(Math.max(5_000, totalKrw));
+    setWeightMode("scanned");
+    setActivePreset("scanned");
+    setScanMeta({
+      source: payload.source,
+      totalKrw,
+      brandCount: matched.length,
+      elapsedMs: payload.elapsedMs,
+    });
+  }
+
+  function handleClearScan() {
+    setScannedAmounts({});
+    setScanMeta(null);
+    setWeightMode("genrank");
+    if (budget < 500_000) setBudget(5_000_000);
+  }
+
   function toggleSlug(slug: string) {
     setActivePreset("custom");
     setSelectedSlugs((prev) =>
@@ -309,6 +392,10 @@ export function ReceiptStudio({
 
   function applyPreset(preset: (typeof LIFE_PRESETS)[number]) {
     setActivePreset(preset.id);
+    setScannedAmounts({});
+    setScanMeta(null);
+    if (weightMode === "scanned") setWeightMode("genrank");
+    if (budget < 500_000) setBudget(5_000_000);
     if (preset.slugs) {
       const valid = new Set(stocks.map((s) => s.routeSlug));
       setSelectedSlugs(preset.slugs.filter((sl) => valid.has(sl)));
@@ -329,7 +416,7 @@ export function ReceiptStudio({
 
   const basketShareUrl = `/basket?tickers=${encodeURIComponent(
     selectedStocks.map((s) => s.ticker).join(",")
-  )}&budget=${budget}&period=${period}&weight=${weightMode}`;
+  )}&budget=${budget}&period=${period}&weight=${weightMode === "equal" ? "equal" : "genrank"}`;
 
   const receiptPngUrl = useMemo(() => {
     const qs = new URLSearchParams({
@@ -414,18 +501,40 @@ export function ReceiptStudio({
         />
       )}
 
+      <ReceiptScanner
+        companyNameBySlug={companyNameBySlug}
+        tickerBySlug={tickerBySlug}
+        onScanComplete={handleScanComplete}
+        onClearScan={handleClearScan}
+        activeScanSummary={scanMeta}
+      />
+
       <section className="receipt-studio" id="receipt-studio" aria-label="체감주 영수증 발급기">
         <div className="picker-panel">
           <div className="picker-head">
-            <h2 className="picker-title">1. 요즘 내가 쓰는 브랜드 체크 ({selectedStocks.length}/10)</h2>
+            <h2 className="picker-title">1. 직접 골라 담기 · 스캔 품목 편집 ({selectedStocks.length}/10)</h2>
             <span className="num" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-              {restoredFromSaved ? "이전 영수증 복원됨" : "누르면 오른쪽 영수증이 즉시 바뀝니다"}
+              {scanMeta
+                ? `스캔 영수증 ${scanMeta.totalKrw.toLocaleString("ko-KR")}원 반영 중`
+                : restoredFromSaved
+                  ? "이전 영수증 복원됨"
+                  : "누르면 오른쪽 영수증이 즉시 바뀝니다"}
             </span>
           </div>
 
           <div className="studio-controls">
             <div className="seg-group">
               <span className="control-label">투자금</span>
+              {scanMeta && (
+                <button
+                  type="button"
+                  className="pill-btn"
+                  data-active={budget === scanMeta.totalKrw}
+                  onClick={() => setBudget(scanMeta.totalKrw)}
+                >
+                  실제 지출 {scanMeta.totalKrw.toLocaleString("ko-KR")}원
+                </button>
+              )}
               {[1_000_000, 5_000_000, 10_000_000].map((amt) => (
                 <button key={amt} type="button" className="pill-btn" data-active={budget === amt} onClick={() => setBudget(amt)}>
                   {amt / 10000}만 원
@@ -442,6 +551,16 @@ export function ReceiptStudio({
             </div>
             <div className="seg-group">
               <span className="control-label">배분</span>
+              {hasScan && (
+                <button
+                  type="button"
+                  className="pill-btn"
+                  data-active={weightMode === "scanned"}
+                  onClick={() => setWeightMode("scanned")}
+                >
+                  실제 지출 비중
+                </button>
+              )}
               <button
                 type="button"
                 className="pill-btn"
@@ -603,18 +722,42 @@ export function ReceiptStudio({
                   <span>코스피(^KS11)</span>
                   <span className="num" style={{ whiteSpace: "nowrap" }}>
                     {receipt.benchRet >= 0 ? "+" : ""}
-                    {receipt.benchRet}% ({weightMode === "genrank" ? "AI점수 비례" : "균등"})
+                    {receipt.benchRet}% (
+                    {weightMode === "scanned" ? "실제 지출 비중" : weightMode === "genrank" ? "AI점수 비례" : "균등"})
                   </span>
                 </div>
-                {weightMode === "genrank" && (
-                  <div className="receipt-subrow" style={{ fontSize: 11.5 }}>
-                    <span>AI점수 비례 vs 균등</span>
-                    <strong className={`num ${receipt.weightSpread >= 0 ? "pos" : "neg"}`} style={{ whiteSpace: "nowrap" }}>
-                      {receipt.weightSpread >= 0 ? "+" : ""}
-                      {receipt.weightSpread}%p (균등 {receipt.equalRet >= 0 ? "+" : ""}
-                      {receipt.equalRet}%)
-                    </strong>
+                {hasScan ? (
+                  <div className="receipt-scan-compare">
+                    <div className="receipt-subrow" style={{ fontSize: 11.5, gap: 6, flexWrap: "wrap", wordBreak: "keep-all" }}>
+                      <span>AI 점수 비중 대조</span>
+                      <strong
+                        className={`num ${receipt.genrankVsScannedSpread >= 0 ? "pos" : "neg"}`}
+                        style={{ whiteSpace: "nowrap" }}
+                      >
+                        AI비중 {receipt.genrankVsScannedSpread >= 0 ? "+" : ""}
+                        {receipt.genrankVsScannedSpread}%p ({receipt.genrankVsScannedWon >= 0 ? "+" : ""}
+                        {formatWon(receipt.genrankVsScannedWon)})
+                      </strong>
+                    </div>
+                    <div className="receipt-subrow" style={{ fontSize: 11.5, gap: 6, flexWrap: "wrap", wordBreak: "keep-all" }}>
+                      <span>코스피 방어 환산</span>
+                      <strong className={`num ${receipt.alphaWon >= 0 ? "pos" : "neg"}`} style={{ whiteSpace: "nowrap" }}>
+                        {receipt.alphaWon >= 0 ? "+" : ""}
+                        {formatWon(receipt.alphaWon)} (아메리카노 {(Math.abs(receipt.alphaWon) / 4500).toFixed(1)}잔)
+                      </strong>
+                    </div>
                   </div>
+                ) : (
+                  weightMode === "genrank" && (
+                    <div className="receipt-subrow" style={{ fontSize: 11.5 }}>
+                      <span>AI점수 비례 vs 균등</span>
+                      <strong className={`num ${receipt.weightSpread >= 0 ? "pos" : "neg"}`} style={{ whiteSpace: "nowrap" }}>
+                        {receipt.weightSpread >= 0 ? "+" : ""}
+                        {receipt.weightSpread}%p (균등 {receipt.equalRet >= 0 ? "+" : ""}
+                        {receipt.equalRet}%)
+                      </strong>
+                    </div>
+                  )
                 )}
                 {receipt.gradeLabel && (
                   <div className="receipt-grade-bar">
@@ -624,7 +767,7 @@ export function ReceiptStudio({
                     </span>
                   </div>
                 )}
-                {savedSnapshot && (
+                {!hasScan && savedSnapshot && savedSnapshot.savedBudget === budget && (
                   <div className="receipt-revisit-bar">
                     이전 저장({savedSnapshot.savedWeek.slice(0, 12)}) 대비{" "}
                     <strong className={`num ${receipt.finalValue - savedSnapshot.savedFinalValue >= 0 ? "pos" : "neg"}`}>
@@ -657,7 +800,9 @@ export function ReceiptStudio({
                               {s.companyKo}
                             </Link>
                             <span className="ticker-tag">
-                              {Math.round(w * 100)}%
+                              {weightMode === "scanned" && scannedAmounts[s.routeSlug]
+                                ? `${scannedAmounts[s.routeSlug].toLocaleString("ko-KR")}원 · ${Math.round(w * 100)}%`
+                                : `${Math.round(w * 100)}%`}
                             </span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>

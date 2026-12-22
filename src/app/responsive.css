@@ -11,7 +11,9 @@
   .lead-main { border-right: none; border-bottom: 1px solid var(--rule); }
   /* Place iconic Thermal Paper Receipt FIRST on mobile so 375x812 above-the-fold shines immediately */
   .receipt-column { order: -1; position: static; }
-  .mobile-only-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .mobile-only-presets { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin-bottom: 8px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .mobile-only-presets::-webkit-scrollbar { display: none; }
+  .mobile-only-presets .preset-btn { flex: 0 0 auto; min-height: 32px; padding: 4px 9px; font-size: 11.5px; white-space: nowrap; }
   .finding-col { border-right: none; border-bottom: 1px solid var(--rule); padding: 18px 0; }
   .finding-col:last-child { border-bottom: none; }
 }
@@ -25,10 +27,19 @@
   .brand-en { font-size: 9.5px; }
   .nav-links { width: 100%; gap: 2px 11px; font-size: 12px; border-top: 1px solid var(--rule); padding-top: 5px; }
   .nav-link { padding: 3px 0; }
-  .editorial-hero { padding: 12px 0 10px; }
-  .hero-headline { font-size: 21px; line-height: 1.24; }
-  .hero-deck { font-size: 12.5px; margin-top: 4px; line-height: 1.45; }
-  .receipt-studio { gap: 16px; padding-bottom: 20px; }
+  .editorial-hero { padding: 8px 0 6px; }
+  .hero-headline { font-size: 19.5px; line-height: 1.24; }
+  .hero-deck { font-size: 11.5px; margin-top: 3px; line-height: 1.4; }
+  .scanner-box { padding: 9px 11px; margin-bottom: 9px; }
+  .scanner-top { gap: 8px; }
+  .scanner-kicker { font-size: 9.5px; gap: 4px 6px; margin-bottom: 2px; }
+  .scanner-privacy-tag { font-size: 9.5px; padding: 0 5px; }
+  .scanner-headline { font-size: 11.5px; line-height: 1.38; }
+  .scanner-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 5px; }
+  .scan-btn { min-height: 35px; padding: 0 7px; font-size: 11.5px; width: 100%; }
+  .scan-result-tray { flex-direction: column; gap: 10px; }
+  .scan-preview-wrap { width: 96px; }
+  .receipt-studio { gap: 14px; padding-bottom: 18px; }
   .brand-ticket-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .brand-ticket { min-height: 48px; padding: 8px 9px; }
   .ticket-brand { font-size: 13px; }
@@ -59,6 +70,6 @@
 
 @media (max-width: 400px) {
   .receipt-total-val { font-size: 25px; }
-  .receipt-item-top .ticker-tag { display: none; }
+  .receipt-item-top .ticker-tag { font-size: 10px; }
   .brand-ticket-grid { gap: 6px; }
 }

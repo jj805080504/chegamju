@@ -46,7 +46,7 @@ export default async function HomePage() {
     applicationCategory: "FinanceApplication",
     inLanguage: "ko-KR",
     description:
-      "생활 속 소비재·플랫폼 종목에 직접 투자하는 2030 직장인 개인 투자자가 일요일 밤~월요일 장 시작 전, GenRank.com 한국어 추천 순위와 상장 모회사 실제 주가로 내 체감주 모의 체결 영수증을 발급하는 웹 서비스",
+      "2030 직장인 개인 투자자가 실물 종이 영수증·카드 결제 캡처를 카메라로 찍거나 붙여넣으면 브라우저 로컬 OCR(tesseract.js)로 소비 브랜드와 지출 금액을 읽어 GenRank.com 한국어 추천 순위와 상장 모회사 실제 주가로 수익 전표를 인쇄하는 웹 서비스",
   };
 
   // Server-rendered live findings with direct clickable GenRank brand, category, and question links
@@ -183,14 +183,14 @@ export default async function HomePage() {
       <main className="container">
         <section className="editorial-hero">
           <h1 className="hero-headline">
-            내 일상 소비 영수증을 AI 추천 주식으로 바꿨다면?
+            영수증을 찍으면, 주식으로 바꿨을 때 수익 전표가 인쇄됩니다
           </h1>
           <p className="hero-deck">
-            <strong>2030 직장인 개인 투자자</strong>의 월요일 장 전 점검 — 쓰는 브랜드를 고르면{" "}
+            <strong>2030 직장인 개인 투자자</strong>의 실물 영수증 로컬 OCR ×{" "}
             <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer" className="inline-link">
               GenRank.com
             </a>{" "}
-            추천 순위와 실주가로 감열지 영수증을 즉시 인쇄합니다.{" "}
+            추천 순위·실주가 대조 — 실제 지출 비중과 AI 점수 비례 수익을 즉시 비교합니다.{" "}
             <span className="num" style={{ fontSize: 12.5, color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
               (코스피 3M{" "}
               <strong className={discovery.kospi3m >= 0 ? "pos" : "neg"}>

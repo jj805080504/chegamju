@@ -15,7 +15,7 @@ export async function generateMetadata({
   searchParams: Promise<{ tickers?: string; budget?: string; period?: string; weight?: string }>;
 }): Promise<Metadata> {
   const sp = await searchParams;
-  const budget = Math.max(100_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
+  const budget = Math.max(5_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
   const period: "1m" | "3m" | "6m" = sp.period === "1m" || sp.period === "6m" ? sp.period : "3m";
   const weightMode: "genrank" | "equal" = sp.weight === "equal" ? "equal" : "genrank";
 
@@ -73,7 +73,7 @@ export default async function BasketPage({
   const snapshot = await getHomeSnapshot();
   const { stocks, kospi, weekLabel, run } = snapshot;
 
-  const budget = Math.max(100_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
+  const budget = Math.max(5_000, Math.min(1_000_000_000, Number(sp.budget) || 5_000_000));
   const period: "1m" | "3m" | "6m" = sp.period === "1m" || sp.period === "6m" ? sp.period : "3m";
   const weightMode: "genrank" | "equal" = sp.weight === "equal" ? "equal" : "genrank";
   const pLabel = period === "1m" ? "1개월" : period === "6m" ? "6개월" : "3개월";

@@ -18,12 +18,12 @@ export function buildHomeMetadata(live?: {
   krCount?: number;
   topDivergenceName?: string;
 }): Metadata {
-  const title = "체감주 영수증 — 내 일상 소비 브랜드를 주식으로 샀다면?";
+  const title = "체감주 영수증 스캐너 — 실물 영수증을 주식으로 바꿨다면?";
   const description = live?.krCount
     ? `${live.weekLabel ?? "이번 주"} GenRank.com 한국어 상위 ${live.krCount}개 상장사 평균 코스피 대비 ${
         (live.krAlpha3m ?? 0) >= 0 ? "+" : ""
-      }${live.krAlpha3m ?? 0}%p. 지금 쓰는 소비재 브랜드를 고르면 AI 추천 순위와 상장 모회사 실제 주가로 내 체감 영수증을 즉시 인쇄합니다.`
-    : "지금 쓰는 소비재 브랜드를 고르면 GenRank.com 한국어 추천 순위와 상장 모회사 실제 주가로 내 체감주 모의 체결 영수증을 즉시 인쇄합니다.";
+      }${live.krAlpha3m ?? 0}%p. 종이 영수증·결제 캡처를 로컬 OCR로 스캔하면 실제 지출액 비중과 AI 추천 점수 비중 주식 수익 전표를 즉시 인쇄합니다.`
+    : "종이 영수증·결제 캡처를 브라우저 로컬 OCR로 스캔하면 GenRank.com 한국어 추천 순위와 상장 모회사 실제 주가로 수익 전표를 즉시 인쇄합니다.";
 
   const ogImage = buildOgUrl({
     mode: "editorial",
@@ -251,16 +251,25 @@ export function buildBasketMetadata(opts: {
   weekLabel?: string;
 }): Metadata {
   const count = opts.names?.length || (opts.tickers ? opts.tickers.split(",").filter(Boolean).length : 5);
-  const budgetMan = Math.round((opts.budget || 5_000_000) / 10000);
+  const rawBudget = opts.budget || 5_000_000;
+  const budgetText =
+    rawBudget >= 1_000_000
+      ? `${Math.round(rawBudget / 10000).toLocaleString("ko-KR")}만 원`
+      : `${rawBudget.toLocaleString("ko-KR")}원`;
+  const finalText = opts.finalValue
+    ? opts.finalValue >= 1_000_000
+      ? `${Math.round(opts.finalValue / 10000).toLocaleString("ko-KR")}만 원`
+      : `${opts.finalValue.toLocaleString("ko-KR")}원`
+    : undefined;
   const pLabel = opts.period === "1m" ? "1개월" : opts.period === "6m" ? "6개월" : "3개월";
   const retText =
     opts.avgRet != null ? ` · ${pLabel} ${opts.avgRet >= 0 ? "+" : ""}${opts.avgRet}%` : "";
   const alphaText =
     opts.alpha != null ? ` (코스피 대비 ${opts.alpha >= 0 ? "+" : ""}${opts.alpha}%p)` : "";
 
-  const title = `내 체감주 영수증 (${count}종목 · ${budgetMan.toLocaleString("ko-KR")}만 원${retText})`;
+  const title = `내 체감주 영수증 (${count}종목 · ${budgetText}${retText})`;
   const itemSummary = opts.names?.length ? opts.names.slice(0, 5).join(" · ") : `소비재 상장사 ${count}종목`;
-  const description = `${itemSummary}를 ${pLabel} 전 ${budgetMan.toLocaleString("ko-KR")}만 원으로 균등 매수했다면${
+  const description = `${itemSummary}를 ${pLabel} 전 ${budgetText}으로 매수했다면${
     opts.finalValue ? ` 현재 평가액 ${opts.finalValue.toLocaleString("ko-KR")}원` : ""
   }${retText}${alphaText}. GenRank.com 추천 순위와 실제 주가로 발급한 모의 체결 영수증입니다.`;
 
@@ -270,13 +279,13 @@ export function buildBasketMetadata(opts: {
     title: `내 소비 영수증 ${count}종목 (${pLabel})`,
     sub: itemSummary,
     items: opts.names?.slice(0, 6).join("|"),
-    budget: `${budgetMan.toLocaleString("ko-KR")}만 원`,
-    finalValue: opts.finalValue ? `${Math.round(opts.finalValue / 10000).toLocaleString("ko-KR")}만 원` : undefined,
+    budget: budgetText,
+    finalValue: finalText,
     statLabel: `코스피 대비 초과수익`,
     statValue:
       opts.avgRet != null
         ? `${opts.avgRet >= 0 ? "+" : ""}${opts.avgRet}%`
-        : `${budgetMan.toLocaleString("ko-KR")}만 원`,
+        : budgetText,
     alpha: opts.alpha != null ? `${opts.alpha >= 0 ? "+" : ""}${opts.alpha}%p` : undefined,
     tone: (opts.avgRet ?? 0) >= 0 ? "pine" : "neg",
   });
